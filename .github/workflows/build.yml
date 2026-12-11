@@ -39,7 +39,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.10.2'
+          gradle-version: '9.3.1'
 
       # Editor Godot + android_source.zip de las plantillas (cacheado entre corridas).
       - name: Cache Godot y plantillas de exportación
