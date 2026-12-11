@@ -24,7 +24,7 @@ on:
 
 env:
   GODOT_VERSION: 4.8-stable
-  GODOT_DIR: ${{ runner.temp }}/godot-ci
+  GODOT_DIR: ${{ github.workspace }}/.godot-ci
 
 jobs:
   build:
