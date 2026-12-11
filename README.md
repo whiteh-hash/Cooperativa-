@@ -21,8 +21,7 @@ Fase 0 (Validación técnica) en curso — **código completo y validado headles
 - App Android esqueleto con Godot embebido y spike del puente en Compose.
 - Capa 0 del puente completa: **24 herramientas + ping, 69 pruebas headless, 0 fallos**.
 - Endless runner de cubos construido íntegramente vía Capa 0 (**19 pasos, 0 fallos**).
-- Workflows: `build.yml` (APK vía export AAR + Gradle), `bridge-tests.yml` (tests),
-  `assets.yml` (Blender).
+- Workflows: `build.yml` (APK vía export AAR + Gradle), `bridge-tests.yml` (tests), `assets.yml` (Blender).
 
 Lo que falta de la Fase 0 corre en el teléfono real: latencia y rotación del
 puente, FPS/RAM del motor vacío, KTX2. Detalles en `ESTADO.md`.
