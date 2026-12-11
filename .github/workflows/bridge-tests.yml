@@ -1,0 +1,75 @@
+# .github/workflows/bridge-tests.yml — pruebas del puente GodotBridge en CI.
+# Fase 0/1: cada herramienta de Capa 0 tiene su test headless (PUENTE.md §1:
+# "Sin test no se implementa") y el caso de validación del endless runner de
+# cubos (spec §15) se construye y verifica íntegramente vía Capa 0.
+# 100% cero-PC: corre en el runner gratuito de Ubuntu.
+
+name: Puente — tests Capa 0
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.8-stable
+  GODOT_DIR: ~/godot-ci
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache editor Godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-ci
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Instalar editor Godot
+        run: |
+          mkdir -p "$GODOT_DIR"
+          cd "$GODOT_DIR"
+          if [ ! -x godot_editor ]; then
+            curl -sL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o editor.zip
+            unzip -o editor.zip
+            mv "Godot_v${GODOT_VERSION}_linux.x86_64" godot_editor
+          fi
+          chmod +x godot_editor
+          ./godot_editor --version
+
+      - name: Importar runtime Godot (cache de importación)
+        run: |
+          "$GODOT_DIR/godot_editor" --headless --path runtime-godot --import
+
+      - name: Suite de la Capa 0 (24 herramientas + ping)
+        run: |
+          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
+            res://tests/test_runner.tscn | tee salida_tests.txt
+          grep -q "REPORTE_TEST_JSON" salida_tests.txt
+          if grep -qE "SUITE_CAPA0: [0-9]+ pruebas, [1-9][0-9]* fallos" salida_tests.txt; then
+            echo "::error::La suite de Capa 0 tiene fallos"; exit 1
+          fi
+          if ! grep -qE "SUITE_CAPA0: [0-9]+ pruebas, 0 fallos" salida_tests.txt; then
+            echo "::error::No se encontró el resumen verde de la suite"; exit 1
+          fi
+
+      - name: Caso de validación — endless runner de cubos vía Capa 0
+        run: |
+          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
+            res://tools/builder_endless_runner.tscn | tee salida_builder.txt
+          if grep -qE "BUILDER_RESULTADO: [0-9]+ pasos, [1-9][0-9]* fallos" salida_builder.txt; then
+            echo "::error::El caso de validación del endless runner falló"; exit 1
+          fi
+          if ! grep -qE "BUILDER_RESULTADO: [0-9]+ pasos, 0 fallos" salida_builder.txt; then
+            echo "::error::No se encontró el resumen verde del builder"; exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reports-puente
+          path: |
+            salida_tests.txt
+            salida_builder.txt
+            runtime-godot/generado/
