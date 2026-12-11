@@ -24,7 +24,7 @@ on:
 
 env:
   GODOT_VERSION: 4.8-stable
-  GODOT_DIR: ~/godot-ci
+  GODOT_DIR: ${{ runner.temp }}/godot-ci
 
 jobs:
   build:
@@ -45,7 +45,7 @@ jobs:
       - name: Cache Godot y plantillas de exportación
         uses: actions/cache@v4
         with:
-          path: ~/godot-ci
+          path: ${{ runner.temp }}/godot-ci
           key: godot-${{ env.GODOT_VERSION }}
 
       - name: Instalar editor Godot y plantilla Android
@@ -62,7 +62,7 @@ jobs:
           if [ ! -f "$TPL_DIR/android_source.zip" ]; then
             # NOTA: la release de plantillas es un .tpz (ZIP), no un .tgz (bug corregido).
             curl -sL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o templates.tpz
-            mkdir -p "$TPL_DIR"
+            mkdir -p "$TPL_DIR" "$GODOT_DIR/tpltmp"
             unzip -o templates.tpz "templates/android_source.zip" "templates/version.txt" -d "$GODOT_DIR/tpltmp"
             cp "$GODOT_DIR"/tpltmp/templates/* "$TPL_DIR/"
           fi
