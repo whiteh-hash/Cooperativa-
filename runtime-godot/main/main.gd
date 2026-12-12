@@ -19,9 +19,9 @@ func _ready() -> void:
                         await get_tree().process_frame
         var conectado := GodotBridge.esta_conectado_al_plugin()
         if conectado:
-                etiqueta.text = "Unbound Studio — motor vivo, puente conectado al plugin Kotlin"
+                etiqueta.text = "VertilRealms — motor vivo, puente conectado al plugin Kotlin"
         else:
-                etiqueta.text = "Unbound Studio — motor vivo, puente en modo headless (CI)"
+                etiqueta.text = "VertilRealms — motor vivo, puente en modo headless (CI)"
         var respuesta := GodotBridge.dispatch_json("ping", "{}")
         var parsed = JSON.parse_string(respuesta)
         if parsed is Dictionary and parsed.get("ok", false):

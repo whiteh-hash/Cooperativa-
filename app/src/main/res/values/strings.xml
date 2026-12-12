@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Unbound Studio</string>
-    <string name="spike_titulo">Spike del puente (Fase 0, punto 4)</string>
+    <string name="app_name">VertilRealms</string>
+    <string name="brand_tagline">Crea. Desarrolla. Juega.</string>
+    <string name="spike_titulo">VertilRealms — Puente Godot 4.8</string>
 </resources>

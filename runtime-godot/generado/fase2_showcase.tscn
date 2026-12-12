@@ -60,26 +60,26 @@ tonemap_mode = 3
 glow_enabled = true
 fog_enabled = true
 
-[node name="Fase2Showcase" type="Node3D" unique_id=107408141]
+[node name="Fase2Showcase" type="Node3D" unique_id=1244456292]
 
-[node name="TrackFloor" type="MeshInstance3D" parent="." unique_id=64785162]
+[node name="TrackFloor" type="MeshInstance3D" parent="." unique_id=985014913]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
 mesh = SubResource("BoxMesh_ejcws")
 
-[node name="RunnerCube" type="MeshInstance3D" parent="." unique_id=1267707310]
+[node name="RunnerCube" type="MeshInstance3D" parent="." unique_id=1001627469]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
 material_override = SubResource("StandardMaterial3D_rhvrp")
 mesh = SubResource("BoxMesh_rvoh8")
 
-[node name="BoostTrail" type="CPUParticles3D" parent="RunnerCube" unique_id=578366253]
+[node name="BoostTrail" type="CPUParticles3D" parent="RunnerCube" unique_id=1795623603]
 amount = 20
 mesh = SubResource("BoxMesh_x2ot8")
 
-[node name="EngineLoop3D" type="AudioStreamPlayer3D" parent="RunnerCube" unique_id=1739600479]
+[node name="EngineLoop3D" type="AudioStreamPlayer3D" parent="RunnerCube" unique_id=1503149438]
 stream = SubResource("AudioStreamGenerator_w5y7k")
 bus = &"SFX"
 
-[node name="EnergyOrb" type="MeshInstance3D" parent="." unique_id=1650394955]
+[node name="EnergyOrb" type="MeshInstance3D" parent="." unique_id=835881796]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -5)
 material_override = ExtResource("1_ct46q")
 visibility_range_end = 60.0
@@ -87,43 +87,43 @@ visibility_range_end_margin = 2.0
 visibility_range_fade_mode = 1
 mesh = SubResource("SphereMesh_5yheh")
 
-[node name="AnimationPlayer" type="AnimationPlayer" parent="EnergyOrb" unique_id=2149680]
+[node name="AnimationPlayer" type="AnimationPlayer" parent="EnergyOrb" unique_id=1926692554]
 libraries/ = SubResource("AnimationLibrary_00h7j")
 
-[node name="WorldEnv" type="WorldEnvironment" parent="." unique_id=301216014]
+[node name="WorldEnv" type="WorldEnvironment" parent="." unique_id=125196007]
 environment = SubResource("Environment_x6x4e")
 
-[node name="KeyLight" type="DirectionalLight3D" parent="." unique_id=1283462725]
+[node name="KeyLight" type="DirectionalLight3D" parent="." unique_id=1511193103]
 transform = Transform3D(0.90630776, -0.3237444, 0.2716538, 0, 0.64278764, 0.76604444, -0.42261827, -0.69427204, 0.5825634, 0, 0, 0)
 light_energy = 1.3
 shadow_enabled = true
 shadow_bias = 0.05
 
-[node name="FollowCam" type="Node" parent="." unique_id=54319894]
+[node name="FollowCam" type="Node" parent="." unique_id=2127522859]
 script = ExtResource("2_qgawb")
 
-[node name="Camera3D" type="Camera3D" parent="FollowCam" unique_id=192267687]
+[node name="Camera3D" type="Camera3D" parent="FollowCam" unique_id=1764872250]
 transform = Transform3D(1, 0, 0, 0, 0.89766765, 0.44067314, 0, -0.44067314, 0.89766765, 0, 4.1, 5.5)
 current = true
 fov = 70.0
 
-[node name="RunnerStats" type="Node" parent="." unique_id=1545242769]
+[node name="RunnerStats" type="Node" parent="." unique_id=2146959915]
 script = ExtResource("3_of1ie")
 
-[node name="Ui_Hud" type="CanvasLayer" parent="." unique_id=1538542272]
+[node name="Ui_Hud" type="CanvasLayer" parent="." unique_id=2116897128]
 layer = 10
 
-[node name="HudMargin" type="MarginContainer" parent="Ui_Hud" unique_id=763298081]
+[node name="HudMargin" type="MarginContainer" parent="Ui_Hud" unique_id=464076800]
 anchors_preset = 10
 anchor_right = 1.0
 theme_override_constants/margin_left = 20
 theme_override_constants/margin_top = 20
 theme_override_constants/margin_right = 20
 
-[node name="HudItems" type="HBoxContainer" parent="Ui_Hud/HudMargin" unique_id=975047369]
+[node name="HudItems" type="HBoxContainer" parent="Ui_Hud/HudMargin" unique_id=707600865]
 layout_mode = 2
 theme_override_constants/separation = 24
 
-[node name="Hud_coins" type="Label" parent="Ui_Hud/HudMargin/HudItems" unique_id=653946538]
+[node name="Hud_coins" type="Label" parent="Ui_Hud/HudMargin/HudItems" unique_id=1964955535]
 layout_mode = 2
 text = "Orbs: 0"

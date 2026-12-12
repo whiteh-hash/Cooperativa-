@@ -189,9 +189,21 @@ Implementadas en `godot_bridge_fase2_visual.gd`, `godot_bridge_fase2_media.gd` y
 
 **Estado de Fase 2 (§4):** las **14 herramientas Opt-In** están implementadas y verificadas en headless (`test_fase2_presentation.tscn`: 28/28, incluyendo escena showcase 3D `res://generado/fase2_showcase.tscn` validada con `test_run_design_checks` y `run_headless_test`).
 
-**Fase 3 — mundos extensos / streaming (opt-in):**
-`chunk_stream_configure`, `biome_define`, `procedural_seed_set`, `multimesh_populate`,
-`occluder_generate`, `impostor_assign`, `pool_configure`, `entity_density_define`.
+**Fase 3 — mundos extensos / streaming (opt-in — IMPLEMENTADA y verificada, 8 herramientas):**
+Implementadas en `godot_bridge_fase3_world.gd` y los módulos opcionales `world_streaming.gd`, `world_optimization.gd` y `node_pool.gd`.
+
+| # | Herramienta | Qué hace | Verify |
+|---|---|---|---|
+| 55 | `chunk_stream_configure` | configura streaming de chunks alrededor de un foco (`chunk_size`, `active_radius`, descarga lejana) | `UnboundWorldStreaming` activo en el árbol y chunks cargados |
+| 56 | `biome_define` | registra definiciones de biomas por rango de altura y acabado PBR | `total_biomes` actualizado sin supuestos de género |
+| 57 | `procedural_seed_set` | fija semilla determinista y parámetros `FastNoiseLite` (`frequency`, `height_amplitude`) | semilla y muestra de altura determinista devueltas |
+| 58 | `multimesh_populate` | puebla `MultiMeshInstance3D` con transformaciones y colores opcionales sembrados | `multimesh.instance_count == count` |
+| 59 | `occluder_generate` | genera `OccluderInstance3D` (`BoxOccluder3D`, `QuadOccluder3D`, `ArrayOccluder3D` desde malla) | nodo activo con `occluder != null` |
+| 60 | `impostor_assign` | asigna rango cercano al detalle y proxy `Billboard` lejano (`QuadMesh` unshaded) | `visibility_range_begin/end` confirmados en detalle y proxy |
+| 61 | `pool_configure` | crea y pre-calienta `UnboundNodePool` reutilizable (`prewarm`, `max_capacity`, `scene_path`/`node_class`) | conteo `free_count == prewarm` y reutilización sin basura |
+| 62 | `entity_density_define` | registra presupuestos móviles de densidad (`per_chunk_max`, `total_cap`, `min_spacing`, `lod_end`) | regla registrada en `UnboundWorldStreaming` |
+
+**Estado de Fase 3 (§4):** las **8 herramientas Opt-In** están implementadas y verificadas en headless (`test_fase3_world.tscn`: 18/18, incluyendo showcase streaming `res://generado/fase3_world_showcase.tscn` validado con `test_run_design_checks` y `run_headless_test`).
 
 **Fases 4–5 — soporte del agente y de la app:**
 `asset_search`, `asset_info`, `asset_resolve`, `asset_validate_budget`,
@@ -230,9 +242,9 @@ procesos y red nunca se amplía por defecto.
 |---|---|
 | Capa 0 (genéricos de reflexión) | 24 (+ `ping`) |
 | Capa 1 (compuestos mínimos + Opt-In Fase 1) | 16 |
-| **Compuestos Fase 2 (presentación y feedback Opt-In)** | **14 (implementados)** |
-| **Total implementado actual** | **54 (+ `ping`)** |
-| Compuestos Fase 3 | ~8 |
+| Compuestos Fase 2 (presentación y feedback Opt-In) | 14 (implementados) |
+| **Compuestos Fase 3 (streaming y mundos extensos Opt-In)** | **8 (implementados)** |
+| **Total implementado actual** | **62 (+ `ping`)** |
 | Compuestos Fases 4–5 | ~16–18 |
 | **Total previsto v1** | **~100–130** |
 | Dominios de cobertura garantizados | 34 |

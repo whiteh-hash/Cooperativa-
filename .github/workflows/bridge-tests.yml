@@ -92,6 +92,15 @@ jobs:
             echo "::error::La suite de Fase 2 falló"; exit 1
           fi
 
+      - name: Suite de Fase 3 — 8 herramientas Opt-In de streaming y mundos extensos
+        run: |
+          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
+            res://tests/test_fase3_world.tscn | tee salida_fase3.txt
+          grep -q "REPORTE_FASE3_JSON" salida_fase3.txt
+          if ! grep -qE "SUITE_FASE3: [0-9]+ pruebas, 0 fallos" salida_fase3.txt; then
+            echo "::error::La suite de Fase 3 falló"; exit 1
+          fi
+
       - name: Validación agnóstica multi-género (Ajedrez, Cartas, Puzle, Carreras 3D, Acción 3D)
         run: |
           "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
@@ -120,6 +129,7 @@ jobs:
             salida_tests_core.txt
             salida_optin.txt
             salida_fase2.txt
+            salida_fase3.txt
             salida_agnostic.txt
             salida_builder.txt
             runtime-godot/generado/

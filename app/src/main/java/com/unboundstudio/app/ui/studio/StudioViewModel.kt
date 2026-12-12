@@ -1,0 +1,605 @@
+package com.unboundstudio.app.ui.studio
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.unboundstudio.app.bridge.GodotBridgeClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class StudioTab(val etiqueta: String) {
+    INICIO("Inicio"),
+    ESTUDIO("Estudio"),
+    HERRAMIENTAS("Puente"),
+    AJUSTES("Ajustes"),
+}
+
+enum class WorkspaceSubTab(val etiqueta: String) {
+    PUENTE("Puente"),
+    ESCENA("Escena"),
+    INSPECTOR("Inspector"),
+}
+
+data class SceneNodeItem(
+    val nombre: String,
+    val clase: String,
+    val ruta: String,
+    val profundidad: Int,
+)
+
+data class NodePropertySnapshot(
+    val ruta: String,
+    val posX: Float = 0f,
+    val posY: Float = 0f,
+    val posZ: Float = 0f,
+    val rotY: Float = 0f,
+    val visible: Boolean = true,
+    val is3D: Boolean = false,
+)
+
+data class ToolLogEntry(
+    val herramienta: String,
+    val ok: Boolean,
+    val resumen: String,
+    val latenciaMs: Double,
+)
+
+data class StudioUiState(
+    val motorConectado: Boolean = false,
+    val estadoMotor: String = "Arrancando motor Godot 4.8…",
+    val versionMotor: String = "4.8-stable",
+    val versionPuente: String = "?",
+    val latenciaMs: Double? = null,
+    val ocupado: Boolean = false,
+    val activeTab: StudioTab = StudioTab.INICIO,
+    val workspaceSubTab: WorkspaceSubTab = WorkspaceSubTab.PUENTE,
+    val fullscreenPreview: Boolean = false,
+    val activeGameScene: String? = null,
+    val sceneNodes: List<SceneNodeItem> = emptyList(),
+    val selectedNode: NodePropertySnapshot? = null,
+    val logs: List<ToolLogEntry> = emptyList(),
+    val customToolName: String = "ping",
+    val customArgsJson: String = "{}",
+    val qualityProfile: String = "medium",
+    val adaptiveFps: Boolean = false,
+    val targetFps: Int = 30,
+    val musicVolume: Float = 0.85f,
+    val sfxVolume: Float = 0.85f,
+    val uiVolume: Float = 1.0f,
+    val musicMuted: Boolean = false,
+    val sfxMuted: Boolean = false,
+)
+
+class StudioViewModel(
+    private val cliente: GodotBridgeClient,
+    private val puenteListo: () -> Boolean,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(StudioUiState())
+    val uiState: StateFlow<StudioUiState> = _uiState.asStateFlow()
+
+    init {
+        esperarArranqueYConectar()
+    }
+
+    private fun esperarArranqueYConectar() {
+        viewModelScope.launch {
+            while (!puenteListo()) {
+                delay(350)
+            }
+            val resp = withContext(Dispatchers.IO) { cliente.ping("estudio") }
+            if (resp.ok) {
+                val ev = resp.evidencia
+                _uiState.update {
+                    it.copy(
+                        motorConectado = true,
+                        estadoMotor = "Motor vivo · ${ev?.optString("motor", "4.8")} · ${"%.1f".format(resp.latenciaMs)} ms",
+                        versionMotor = ev?.optString("motor", "4.8-stable") ?: "4.8-stable",
+                        versionPuente = ev?.optString("version_puente", "1.0.1") ?: "1.0.1",
+                        latenciaMs = resp.latenciaMs,
+                    )
+                }
+                registrarLog("ping", true, "Conectado a Godot ${ev?.optString("motor", "4.8")}", resp.latenciaMs)
+                refrescarArbolEscena()
+            } else {
+                _uiState.update {
+                    it.copy(
+                        motorConectado = false,
+                        estadoMotor = "Error de puente: ${resp.error}",
+                    )
+                }
+                registrarLog("ping", false, resp.error ?: "Error de conexión", resp.latenciaMs)
+            }
+        }
+    }
+
+    fun selectTab(tab: StudioTab) {
+        _uiState.update { it.copy(activeTab = tab, fullscreenPreview = false) }
+        if (tab == StudioTab.ESTUDIO && _uiState.value.motorConectado) {
+            refrescarArbolEscena()
+        }
+    }
+
+    fun selectWorkspaceSubTab(subTab: WorkspaceSubTab) {
+        _uiState.update { it.copy(workspaceSubTab = subTab) }
+    }
+
+    fun toggleFullscreenPreview(enabled: Boolean) {
+        _uiState.update { it.copy(fullscreenPreview = enabled) }
+    }
+
+    fun updateCustomTool(toolName: String, argsJson: String) {
+        _uiState.update { it.copy(customToolName = toolName, customArgsJson = argsJson) }
+    }
+
+    fun ejecutarHerramientaPersonalizada() {
+        val tool = _uiState.value.customToolName.trim()
+        val rawArgs = _uiState.value.customArgsJson.trim().ifEmpty { "{}" }
+        if (tool.isEmpty()) return
+        ejecutarBloque(tool) {
+            val args = runCatching { JSONObject(rawArgs) }.getOrNull()
+                ?: return@ejecutarBloque GodotBridgeClient.Respuesta(
+                    ok = false,
+                    error = "JSON de argumentos inválido",
+                    evidencia = null,
+                    hashEstado = null,
+                    latenciaMs = 0.0,
+                    json = "",
+                )
+            cliente.llamar(tool, args)
+        }
+    }
+
+    fun pingMotor() = ejecutarBloque("ping") { cliente.ping("manual") }
+
+    fun medirLatenciaX10() {
+        if (_uiState.value.ocupado) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(ocupado = true) }
+            val tiempos = withContext(Dispatchers.IO) {
+                buildList {
+                    repeat(10) { add(cliente.ping("t$it").latenciaMs) }
+                }.sorted()
+            }
+            val media = tiempos.average()
+            _uiState.update { it.copy(ocupado = false, latenciaMs = media) }
+            registrarLog(
+                "ping x10",
+                true,
+                "Media %.2f ms · mín %.2f · máx %.2f".format(media, tiempos.first(), tiempos.last()),
+                media,
+            )
+        }
+    }
+
+    fun consultarListaNegra() = ejecutarBloque("list_allowed_apis") { cliente.llamar("list_allowed_apis") }
+
+    fun buscarCharacterBody() = ejecutarBloque("classdb_list") {
+        cliente.llamar("classdb_list", JSONObject().put("filtro", "CharacterBody"))
+    }
+
+    fun probarCrearYBorrarNodo() {
+        if (_uiState.value.ocupado) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(ocupado = true) }
+            val (crear, borrar) = withContext(Dispatchers.IO) {
+                val c = cliente.llamar(
+                    "node_create",
+                    JSONObject().put("padre", "/root").put("clase", "Label").put("nombre", "NodoPruebaVR"),
+                )
+                val b = cliente.llamar(
+                    "node_delete",
+                    JSONObject().put("ruta", "/root/NodoPruebaVR"),
+                )
+                c to b
+            }
+            _uiState.update { it.copy(ocupado = false) }
+            registrarLog(
+                "node_create+delete",
+                crear.ok && borrar.ok,
+                "crear=${crear.ok} · borrar=${borrar.ok}",
+                crear.latenciaMs + borrar.latenciaMs,
+            )
+            refrescarArbolEscena()
+        }
+    }
+
+    fun consultarErroresMotor() = ejecutarBloque("game_errors") { cliente.llamar("game_errors") }
+
+    fun construirMundoStreamingFase3() {
+        if (_uiState.value.ocupado) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(ocupado = true, activeTab = StudioTab.ESTUDIO) }
+            val resultados = withContext(Dispatchers.IO) {
+                cliente.llamar("node_delete", JSONObject().put("ruta", "/root/VertilSandbox"))
+                val rRoot = cliente.llamar(
+                    "node_create",
+                    JSONObject().put("padre", "/root").put("clase", "Node3D").put("nombre", "VertilSandbox"),
+                )
+                val rEnv = cliente.llamar(
+                    "environment_setup",
+                    JSONObject()
+                        .put("padre", "/root/VertilSandbox")
+                        .put("nombre", "SkyEnv")
+                        .put("background_mode", "sky")
+                        .put("glow_enabled", true)
+                        .put("fog_enabled", true),
+                )
+                val rLight = cliente.llamar(
+                    "light_setup_shadows",
+                    JSONObject()
+                        .put("padre", "/root/VertilSandbox")
+                        .put("nombre", "SunLight")
+                        .put("tipo", "directional")
+                        .put("shadows", true)
+                        .put("rotation_deg", vec3(-45.0, 28.0, 0.0)),
+                )
+                val rSeed = cliente.llamar(
+                    "procedural_seed_set",
+                    JSONObject()
+                        .put("padre", "/root/VertilSandbox")
+                        .put("nombre", "WorldStream")
+                        .put("seed", 202612)
+                        .put("height_amplitude", 4.0),
+                )
+                val rBiome = cliente.llamar(
+                    "biome_define",
+                    JSONObject()
+                        .put("streamer", "/root/VertilSandbox/WorldStream")
+                        .put("id", "forge_highlands")
+                        .put("min_height", -50.0)
+                        .put("max_height", 50.0)
+                        .put("ground_color", colorJson(0.16, 0.21, 0.28)),
+                )
+                val rStream = cliente.llamar(
+                    "chunk_stream_configure",
+                    JSONObject()
+                        .put("streamer", "/root/VertilSandbox/WorldStream")
+                        .put("chunk_size", 20.0)
+                        .put("active_radius", 1)
+                        .put("step_now", true),
+                )
+                val rMultiMesh = cliente.llamar(
+                    "multimesh_populate",
+                    JSONObject()
+                        .put("padre", "/root/VertilSandbox")
+                        .put("nombre", "MonolithBatch")
+                        .put("shape", "box")
+                        .put("count", 28)
+                        .put("area_size", JSONObject().put("\$type", "Vector2").put("x", 44.0).put("y", 44.0)),
+                )
+                val rCam = cliente.llamar(
+                    "camera_rig_attach",
+                    JSONObject()
+                        .put("padre", "/root/VertilSandbox")
+                        .put("nombre", "StudioCam")
+                        .put(
+                            "config",
+                            JSONObject()
+                                .put("mode", "3d_fixed")
+                                .put("offset3d", JSONObject().put("x", 0.0).put("y", 10.0).put("z", 18.0)),
+                        ),
+                )
+                listOf(rRoot, rEnv, rLight, rSeed, rBiome, rStream, rMultiMesh, rCam)
+            }
+            val todoOk = resultados.all { it.ok }
+            val totalMs = resultados.sumOf { it.latenciaMs }
+            _uiState.update { it.copy(ocupado = false) }
+            registrarLog(
+                "Fase 3 World Blueprint",
+                todoOk,
+                "8 pasos (${resultados.count { it.ok }}/8 ok) · chunks + bioma + MultiMesh + Sky",
+                totalMs,
+            )
+            refrescarArbolEscena()
+        }
+    }
+
+    fun construirShowcasePresentacionFase2() {
+        if (_uiState.value.ocupado) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(ocupado = true, activeTab = StudioTab.ESTUDIO) }
+            val resultados = withContext(Dispatchers.IO) {
+                cliente.llamar("node_delete", JSONObject().put("ruta", "/root/VertilSandbox"))
+                val rRoot = cliente.llamar(
+                    "node_create",
+                    JSONObject().put("padre", "/root").put("clase", "Node3D").put("nombre", "VertilSandbox"),
+                )
+                val rEnv = cliente.llamar(
+                    "environment_setup",
+                    JSONObject()
+                        .put("padre", "/root/VertilSandbox")
+                        .put("nombre", "WorldEnv")
+                        .put("background_mode", "sky")
+                        .put("glow_enabled", true),
+                )
+                val rLight = cliente.llamar(
+                    "light_setup_shadows",
+                    JSONObject()
+                        .put("padre", "/root/VertilSandbox")
+                        .put("nombre", "ForgeLight")
+                        .put("tipo", "directional")
+                        .put("shadows", true)
+                        .put("rotation_deg", vec3(-40.0, 35.0, 0.0)),
+                )
+                val rBox = cliente.llamar(
+                    "node_create",
+                    JSONObject().put("padre", "/root/VertilSandbox").put("clase", "MeshInstance3D").put("nombre", "ForgeCore"),
+                )
+                val rMesh = cliente.llamar(
+                    "node_set_property",
+                    JSONObject()
+                        .put("ruta", "/root/VertilSandbox/ForgeCore")
+                        .put("propiedad", "scale")
+                        .put("valor", vec3(1.6, 1.6, 1.6)),
+                )
+                val rParticles = cliente.llamar(
+                    "particles_emit_setup",
+                    JSONObject()
+                        .put("padre", "/root/VertilSandbox/ForgeCore")
+                        .put("nombre", "ForgeSparks")
+                        .put("mode", "3d_cpu")
+                        .put("amount", 24)
+                        .put("emitting", true)
+                        .put("color", colorJson(1.0, 0.5, 0.1)),
+                )
+                val rCam = cliente.llamar(
+                    "camera_rig_attach",
+                    JSONObject()
+                        .put("padre", "/root/VertilSandbox")
+                        .put("nombre", "HeroCam")
+                        .put(
+                            "config",
+                            JSONObject()
+                                .put("mode", "3d_orbital")
+                                .put("target", "/root/VertilSandbox/ForgeCore")
+                                .put("distance", 6.0),
+                        ),
+                )
+                listOf(rRoot, rEnv, rLight, rBox, rMesh, rParticles, rCam)
+            }
+            val todoOk = resultados.all { it.ok }
+            _uiState.update { it.copy(ocupado = false) }
+            registrarLog(
+                "Fase 2 Visual Blueprint",
+                todoOk,
+                "Entorno + luz sombras + partículas + cámara orbital (${resultados.count { it.ok }}/7 ok)",
+                resultados.sumOf { it.latenciaMs },
+            )
+            refrescarArbolEscena()
+        }
+    }
+
+    fun ejecutarEscenaGuardada(escenaPath: String) {
+        if (_uiState.value.ocupado) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(ocupado = true) }
+            val resp = withContext(Dispatchers.IO) {
+                if (_uiState.value.activeGameScene != null) {
+                    cliente.llamar("game_stop")
+                }
+                cliente.llamar("game_run", JSONObject().put("escena", escenaPath))
+            }
+            _uiState.update {
+                it.copy(
+                    ocupado = false,
+                    activeGameScene = if (resp.ok) escenaPath else null,
+                    activeTab = if (resp.ok) StudioTab.ESTUDIO else it.activeTab,
+                )
+            }
+            registrarLog(
+                "game_run",
+                resp.ok,
+                if (resp.ok) "Ejecutando $escenaPath" else (resp.error ?: "Error al ejecutar"),
+                resp.latenciaMs,
+            )
+            refrescarArbolEscena()
+        }
+    }
+
+    fun detenerEscenaActiva() {
+        if (_uiState.value.ocupado) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(ocupado = true) }
+            val resp = withContext(Dispatchers.IO) { cliente.llamar("game_stop") }
+            _uiState.update { it.copy(ocupado = false, activeGameScene = null) }
+            registrarLog("game_stop", resp.ok, if (resp.ok) "Escena detenida" else (resp.error ?: "?"), resp.latenciaMs)
+            refrescarArbolEscena()
+        }
+    }
+
+    fun refrescarArbolEscena() {
+        viewModelScope.launch {
+            val resp = withContext(Dispatchers.IO) {
+                cliente.llamar("scene_tree_walk", JSONObject().put("ruta", "/root"))
+            }
+            if (resp.ok && resp.evidencia != null) {
+                val parsed = mutableListOf<SceneNodeItem>()
+                aplanarArbol(resp.evidencia, 0, parsed)
+                _uiState.update { it.copy(sceneNodes = parsed) }
+            }
+        }
+    }
+
+    fun seleccionarNodoParaInspector(ruta: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(ocupado = true) }
+            val snapshot = withContext(Dispatchers.IO) {
+                val posResp = cliente.llamar("node_get_property", JSONObject().put("ruta", ruta).put("propiedad", "position"))
+                val rotResp = cliente.llamar("node_get_property", JSONObject().put("ruta", ruta).put("propiedad", "rotation_degrees"))
+                val visResp = cliente.llamar("node_get_property", JSONObject().put("ruta", ruta).put("propiedad", "visible"))
+                val posObj = posResp.evidencia?.optJSONObject("valor")
+                val rotObj = rotResp.evidencia?.optJSONObject("valor")
+                val is3D = posObj?.optString("\$type", "") == "Vector3"
+                NodePropertySnapshot(
+                    ruta = ruta,
+                    posX = posObj?.optDouble("x", 0.0)?.toFloat() ?: 0f,
+                    posY = posObj?.optDouble("y", 0.0)?.toFloat() ?: 0f,
+                    posZ = posObj?.optDouble("z", 0.0)?.toFloat() ?: 0f,
+                    rotY = rotObj?.optDouble("y", 0.0)?.toFloat() ?: 0f,
+                    visible = visResp.evidencia?.optBoolean("valor", true) ?: true,
+                    is3D = is3D,
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    ocupado = false,
+                    selectedNode = snapshot,
+                    workspaceSubTab = WorkspaceSubTab.INSPECTOR,
+                )
+            }
+        }
+    }
+
+    fun aplicarTransformacionNodo(x: Float, y: Float, z: Float, rotY: Float, visible: Boolean) {
+        val current = _uiState.value.selectedNode ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(ocupado = true) }
+            val (rPos, rRot, rVis) = withContext(Dispatchers.IO) {
+                val rp = if (current.is3D) {
+                    cliente.llamar(
+                        "node_set_property",
+                        JSONObject()
+                            .put("ruta", current.ruta)
+                            .put("propiedad", "position")
+                            .put("valor", vec3(x.toDouble(), y.toDouble(), z.toDouble())),
+                    )
+                } else {
+                    null
+                }
+                val rr = if (current.is3D) {
+                    cliente.llamar(
+                        "node_set_property",
+                        JSONObject()
+                            .put("ruta", current.ruta)
+                            .put("propiedad", "rotation_degrees")
+                            .put("valor", vec3(0.0, rotY.toDouble(), 0.0)),
+                    )
+                } else {
+                    null
+                }
+                val rv = cliente.llamar(
+                    "node_set_property",
+                    JSONObject()
+                        .put("ruta", current.ruta)
+                        .put("propiedad", "visible")
+                        .put("valor", visible),
+                )
+                Triple(rp, rr, rv)
+            }
+            val okAll = (rPos?.ok ?: true) && (rRot?.ok ?: true) && rVis.ok
+            _uiState.update {
+                it.copy(
+                    ocupado = false,
+                    selectedNode = current.copy(posX = x, posY = y, posZ = z, rotY = rotY, visible = visible),
+                )
+            }
+            registrarLog("node_set_property", okAll, "Transform aplicado en ${current.ruta}", rVis.latenciaMs)
+        }
+    }
+
+    fun aplicarCalidad(profile: String, adaptive: Boolean, targetFps: Int) {
+        _uiState.update { it.copy(qualityProfile = profile, adaptiveFps = adaptive, targetFps = targetFps) }
+        ejecutarBloque("quality_profile_configure") {
+            cliente.llamar(
+                "quality_profile_configure",
+                JSONObject()
+                    .put("profile", profile)
+                    .put("adaptive_enabled", adaptive)
+                    .put("target_fps", targetFps),
+            )
+        }
+    }
+
+    fun aplicarAudio(music: Float, sfx: Float, ui: Float, musicMuted: Boolean, sfxMuted: Boolean) {
+        _uiState.update {
+            it.copy(
+                musicVolume = music,
+                sfxVolume = sfx,
+                uiVolume = ui,
+                musicMuted = musicMuted,
+                sfxMuted = sfxMuted,
+            )
+        }
+        ejecutarBloque("audio_buses_setup") {
+            cliente.llamar(
+                "audio_buses_setup",
+                JSONObject()
+                    .put("ensure_defaults", true)
+                    .put(
+                        "volumes",
+                        JSONObject()
+                            .put("Music", music.toDouble())
+                            .put("SFX", sfx.toDouble())
+                            .put("UI", ui.toDouble()),
+                    )
+                    .put(
+                        "muted",
+                        JSONObject()
+                            .put("Music", musicMuted)
+                            .put("SFX", sfxMuted),
+                    ),
+            )
+        }
+    }
+
+    private fun ejecutarBloque(titulo: String, block: () -> GodotBridgeClient.Respuesta) {
+        if (_uiState.value.ocupado) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(ocupado = true) }
+            val resp = withContext(Dispatchers.IO) { block() }
+            _uiState.update { it.copy(ocupado = false) }
+            val resumen = if (resp.ok) {
+                resp.evidencia?.toString()?.take(140) ?: "ok"
+            } else {
+                resp.error ?: "Error desconocido"
+            }
+            registrarLog(titulo, resp.ok, resumen, resp.latenciaMs)
+        }
+    }
+
+    private fun registrarLog(herramienta: String, ok: Boolean, resumen: String, latenciaMs: Double) {
+        _uiState.update {
+            val next = (listOf(ToolLogEntry(herramienta, ok, resumen, latenciaMs)) + it.logs).take(40)
+            it.copy(logs = next)
+        }
+    }
+
+    private fun aplanarArbol(nodo: JSONObject, prof: Int, out: MutableList<SceneNodeItem>) {
+        val nombre = nodo.optString("nombre", "?")
+        val clase = nodo.optString("clase", "Node")
+        val ruta = nodo.optString("ruta", "/root")
+        out.add(SceneNodeItem(nombre = nombre, clase = clase, ruta = ruta, profundidad = prof))
+        val hijos: JSONArray? = nodo.optJSONArray("hijos")
+        if (hijos != null) {
+            for (i in 0 until hijos.length()) {
+                val hijo = hijos.optJSONObject(i)
+                if (hijo != null) aplanarArbol(hijo, prof + 1, out)
+            }
+        }
+    }
+
+    private fun vec3(x: Double, y: Double, z: Double): JSONObject =
+        JSONObject().put("\$type", "Vector3").put("x", x).put("y", y).put("z", z)
+
+    private fun colorJson(r: Double, g: Double, b: Double, a: Double = 1.0): JSONObject =
+        JSONObject().put("\$type", "Color").put("r", r).put("g", g).put("b", b).put("a", a)
+}
+
+class StudioViewModelFactory(
+    private val cliente: GodotBridgeClient,
+    private val puenteListo: () -> Boolean,
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        return StudioViewModel(cliente, puenteListo) as T
+    }
+}

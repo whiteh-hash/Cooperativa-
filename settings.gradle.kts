@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Unbound Studio"
+rootProject.name = "VertilRealms"
 
 include(":app")

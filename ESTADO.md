@@ -2,7 +2,21 @@
 
 Última actualización: 2026-12-11
 Versión de la especificación: **v0.3.2** (arquitectura de Núcleo Agnóstico Profesional en 3 capas; `PUENTE.md` v1.3; `CORE_CONTRACTS.md` v1.0)
-Fase actual: **Fase 0 validada en teléfono real** · **Fase 1 COMPLETADA** · **Fase 2 COMPLETADA** (14 herramientas Opt-In de presentación, iluminación, animación, partículas, audio espacial 2D/3D y mallas/LOD verificadas en Godot 4.8.stable); listos para Fase 3 o Orquestador Tool-Calling BYOK en Kotlin.
+Fase actual: **Fase 0 validada en teléfono real** · **Fase 1 COMPLETADA** · **Fase 2 COMPLETADA** · **Fase 3 COMPLETADA + Diseño VertilRealms** (8 herramientas Opt-In de streaming/mundos extensos + nueva UI Material 3 Obsidian-Amber integrada al puente en vivo de Godot 4.8.stable); listos para Fase 4 (Orquestador Tool-Calling BYOK en Kotlin).
+
+## Qué se hizo en Fase 3 y Diseño VertilRealms (2026-12-11)
+- **Identidad y diseño VertilRealms en Android (`app/src/main/`):**
+  - Marca oficial **VertilRealms** (*«Crea. Desarrolla. Juega.»*) sincronizada en `strings.xml`, `metadata.json`, `settings.gradle.kts` y `project.godot`.
+  - Ícono adaptativo vectorial propio (V bimetálica plata/ámbar + arco orbital sobre obsidiana `#0B0E14`) + PNGs en todas las densidades (`mipmap-*`).
+  - Tipografías locales instaladas (`Space Grotesk`, `Plus Jakarta Sans`, `JetBrains Mono`) y tema centralizado `VertilRealmsTheme`.
+  - Estudio Jetpack Compose modular (`StudioViewModel`, `VertilRealmsApp`, `HomeTab`, `WorkspaceTab`, `ToolsLabTab`, `SettingsTab`) conectado en directo a las 62 herramientas de `GodotBridgeClient`, con viewport transparente vivo sobre `GodotFragment`, modo pantalla completa, árbol de escena e Inspector en tiempo real y ajustes reales de `QualityService` / `AudioService`.
+- **3 módulos Opt-In en `runtime-godot/addons/unbound/modules/` + 8 herramientas (`godot_bridge_fase3_world.gd`):**
+  - `world_streaming.gd` (`UnboundWorldStreaming`): streaming dinámico de chunks por foco, semilla procedural determinista (`FastNoiseLite`), registro de biomas y presupuestos móviles de densidad (`chunk_stream_configure`, `biome_define`, `procedural_seed_set`, `entity_density_define`).
+  - `world_optimization.gd` (`UnboundWorldOptimization`): población determinista de `MultiMeshInstance3D`, generación de `OccluderInstance3D` (`Box`/`Quad`/`ArrayOccluder3D`) e impostores billboard por distancia (`multimesh_populate`, `occluder_generate`, `impostor_assign`).
+  - `node_pool.gd` (`UnboundNodePool`): pool reutilizable de nodos con pre-calentamiento (`pool_configure`).
+- **Verificación headless en Godot `4.8.stable.official.6b1d9928d`:**
+  - `test_fase3_world.tscn`: **18 pruebas, 0 fallos** (cubre las 8 herramientas, rechazos por datos inválidos, showcase streaming `res://generado/fase3_world_showcase.tscn` validado con `test_run_design_checks` y `run_headless_test`).
+  - CI actualizada en `.github/workflows/bridge-tests.yml`.
 
 ## Qué se hizo en Fase 2 — Presentación y Feedback Opt-In (2026-12-11)
 - **4 módulos Opt-In en `runtime-godot/addons/unbound/modules/`** (sin dependencias desde `core/` y libres de APIs prohibidas):
@@ -189,10 +203,9 @@ instalar la r2**.
   - `list_allowed_apis`: lista negra completa devuelta
   - `game_errors`: `total 0`
 
-## Qué sigue (Fase 3 / Orquestador Kotlin BYOK)
-1. **Orquestador Tool-Calling BYOK en Kotlin (Fase 4 / corazón de la app):** adaptador agnóstico de proveedores LLM (`OpenAI-compatible`, `Anthropic`, `Gemini`) con API Key del usuario en Android ejecutando llamadas reales sobre `GodotBridgeClient` (54 herramientas: Capa 0 + Capa 1 + Fase 2 Opt-In).
-2. **Fase 3 — Mundos extensos / streaming Opt-In (`PUENTE.md` §4):** `chunk_stream_configure`, `biome_define`, `procedural_seed_set`, `multimesh_populate`, `occluder_generate`, `impostor_assign`, `pool_configure`, `entity_density_define`.
-3. **Validaciones hardware opcionales restantes de Fase 0:** supervivencia a rotación, FPS/RAM base, KTX2 en `GLTFDocument`, Terrain3D/LimboAI/meshoptimizer en CI y ciclo cero-PC con `assets.yml`.
+## Qué sigue (Fase 4 — Orquestador Kotlin BYOK)
+1. **Orquestador Tool-Calling BYOK en Kotlin (Fase 4 / corazón de la app):** adaptador agnóstico de proveedores LLM (`OpenAI-compatible`, `Anthropic`, `Gemini`) con API Key del usuario en Android ejecutando llamadas reales sobre `GodotBridgeClient` (62 herramientas: Capa 0 + Capa 1 + Fase 2 + Fase 3).
+2. **Validaciones hardware opcionales restantes de Fase 0:** supervivencia a rotación, FPS/RAM base, KTX2 en `GLTFDocument`, Terrain3D/LimboAI/meshoptimizer en CI y ciclo cero-PC con `assets.yml`.
 
 ## Decisiones
 Decididas (v0.3.1–v0.3.2, 2026-12-11):
@@ -205,25 +218,22 @@ Decididas (v0.3.1–v0.3.2, 2026-12-11):
 - [x] **minSdk = 24** (manifiesto del AAR 4.8.0.stable).
 - [x] Transporte del puente: API oficial de plugins Android (`GodotPlugin` + `@UsedByGodot` + `emitSignal`) validado en teléfono físico.
 
-Pendientes:
-- [ ] Nombre público de la app (conflicto con "Unbound Studio" en Play). Decisión de
-      marca: no delegable.
+Resueltas / Pendientes de marca:
+- [x] Nombre no comercial elegido: **VertilRealms** (resuelve el conflicto previo de marca en Play Store; la dirección visual combina fondo obsidiana `#0B0E14`, acento ámbar `#FF7A00` y emblema geométrico V + arco orbital).
 - [ ] Verificar licencia de TRELLIS antes de integrarlo.
-- [ ] `applicationId`/paquete provisional: `com.unboundstudio.app` (cambiable al
-      decidir la marca).
+- [ ] `applicationId`/paquete actual: `com.unboundstudio.app` (se mantiene estable para compatibilidad de firma y builds; solo se cambiaría si se migra el ID de paquete antes de publicar).
 
 ## Estado de fases
 - [x] Fase 0 — Validación técnica: puente Kotlin ↔ Godot 4.8 validado en hardware real (`15.76 ms` media) y CI headless verde.
 - [x] Fase 1 — Núcleo general + puente mínimo: **COMPLETADA** (Capa 0 24+ping `69/69`, Servicios Base 6/6 + aislamiento `77/77`, Bloques Opt-In 5/5 `20/20`, validación agnóstica 5 géneros `15/15`, endless runner `19/19`).
 - [x] Fase 2 — Presentación y feedback Opt-In: **COMPLETADA** (14 herramientas Opt-In: shaders, PBR, WorldEnvironment, luces/sombras, animación, partículas, audio espacial/SFX y mallas/LOD; `test_fase2_presentation.tscn` **28/28** + showcase 3D)
-- [ ] Fase 3 — Plantilla de mundo abierto
+- [x] Fase 3 — Streaming, mundos extensos y diseño VertilRealms: **COMPLETADA** (8 herramientas Opt-In + `test_fase3_world.tscn` **18/18** + UI Jetpack Compose Obsidian-Amber integrada al puente en vivo)
 - [ ] Fase 4 — Agente Kotlin completo
 - [ ] Fase 5 — App Compose completa
 - [ ] Fase 6 — Exportador ZIP + GitHub Actions
 - [ ] Fase 7 — Repositorio propio de assets
 
 ## Riesgos activos
-- Conflicto de marca "Unbound Studio".
 - Rendimiento en 4 GB: 30 FPS alcanzable, 60 FPS en mundo abierto no.
 - ~~Artefacto Maven de Godot 4.8 puede tardar~~ → RESUELTO: 4.8.0.stable ya en
   Maven Central y fijado como pin.
