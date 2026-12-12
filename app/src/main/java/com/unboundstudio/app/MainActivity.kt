@@ -9,6 +9,7 @@ import org.godotengine.godot.Godot
 import org.godotengine.godot.GodotFragment
 import org.godotengine.godot.GodotHost
 import org.godotengine.godot.plugin.GodotPlugin
+import org.godotengine.godot.plugin.GodotPluginRegistry
 
 /**
  * Host del motor Godot embebido (flujo oficial de embedding de la documentación
@@ -53,9 +54,11 @@ class MainActivity : AppCompatActivity(), GodotHost {
     }
 
     private fun iniciarPluginSiHaceFalta(godot: Godot) {
-        if (bridgePlugin == null) {
-            bridgePlugin = UnboundBridgePlugin(godot)
-        }
+        if (bridgePlugin != null) return
+        val existente = runCatching {
+            GodotPluginRegistry.getPluginRegistry().getPlugin(UnboundBridgePlugin.NOMBRE)
+        }.getOrNull() as? UnboundBridgePlugin
+        bridgePlugin = existente ?: UnboundBridgePlugin(godot)
     }
 
     override fun getActivity() = this

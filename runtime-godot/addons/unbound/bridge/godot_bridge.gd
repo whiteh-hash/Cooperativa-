@@ -41,20 +41,28 @@ func _ready() -> void:
 ## en teoría ya está disponible, el margen cubre arranques lentos.
 const INTENTOS_CONEXION := 300
 
+func _plugin_tiene_metodo(plugin: Object, metodo: String) -> bool:
+        if plugin == null:
+                return false
+        if plugin.has_method("has_java_method"):
+                return plugin.has_java_method(metodo)
+        return plugin.has_method(metodo)
+
+
 func _conectar_plugin() -> void:
         if not OS.has_feature("android"):
                 return  # CI / sandbox headless: el puente funciona vía dispatch_json().
         for intento in range(INTENTOS_CONEXION):
                 if Engine.has_singleton("UnboundBridge"):
                         var plugin: Object = Engine.get_singleton("UnboundBridge")
-                        if plugin != null and plugin.has_method("toolResponse") \
+                        if plugin != null and _plugin_tiene_metodo(plugin, "toolResponse") \
                                         and plugin.has_signal("tool_request"):
-                                var error_conexion: Error = plugin.tool_request.connect(_on_tool_request)
+                                var error_conexion: Error = plugin.connect("tool_request", _on_tool_request)
                                 if error_conexion == OK:
                                         # Solo marcar conectado si TODO el camino quedó armado.
                                         _plugin = plugin
                                         # Handshake a Kotlin: confirma el camino GDScript → Kotlin.
-                                        if plugin.has_method("puenteListo"):
+                                        if _plugin_tiene_metodo(plugin, "puenteListo"):
                                                 plugin.puenteListo(BRIDGE_VERSION)
                                         print("[puente] conectado al plugin Kotlin (puente %s, handshake enviado)" % BRIDGE_VERSION)
                                         return
@@ -73,7 +81,7 @@ const HERRAMIENTAS_ASYNC := ["game_input", "run_headless_test"]
 
 func _on_tool_request(id: int, herramienta: String, args_json: String) -> void:
         var respuesta := await dispatch_json_async(herramienta, args_json)
-        if _plugin != null and _plugin.has_method("toolResponse"):
+        if _plugin != null and _plugin_tiene_metodo(_plugin, "toolResponse"):
                 _plugin.toolResponse(id, respuesta)
 
 
