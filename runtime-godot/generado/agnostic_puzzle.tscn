@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://generado/agnostic_puzzle.gd" id="1_oisom"]
+
+[node name="PuzzleBoard" type="Node" unique_id=1863962729]
+script = ExtResource("1_oisom")

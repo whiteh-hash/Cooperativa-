@@ -1,10 +1,8 @@
-# .github/workflows/bridge-tests.yml — pruebas del puente GodotBridge en CI.
-# Fase 0/1: cada herramienta de Capa 0 tiene su test headless (PUENTE.md §1:
-# "Sin test no se implementa") y el caso de validación del endless runner de
-# cubos (spec §15) se construye y verifica íntegramente vía Capa 0.
-# 100% cero-PC: corre en el runner gratuito de Ubuntu.
+# .github/workflows/bridge-tests.yml — pruebas del puente GodotBridge,
+# Servicios Base (Capa 1) y validación agnóstica multi-género en CI.
+# 100% cero-PC: corre en el runner gratuito de Ubuntu con Godot 4.8.stable oficial.
 
-name: Puente — tests Capa 0
+name: Puente y Núcleo — tests headless
 
 on:
   push:
@@ -46,13 +44,43 @@ jobs:
       - name: Suite de la Capa 0 (24 herramientas + ping)
         run: |
           "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
-            res://tests/test_runner.tscn | tee salida_tests.txt
-          grep -q "REPORTE_TEST_JSON" salida_tests.txt
-          if grep -qE "SUITE_CAPA0: [0-9]+ pruebas, [1-9][0-9]* fallos" salida_tests.txt; then
+            res://tests/test_runner.tscn | tee salida_tests_capa0.txt
+          grep -q "REPORTE_TEST_JSON" salida_tests_capa0.txt
+          if grep -qE "SUITE_CAPA0: [0-9]+ pruebas, [1-9][0-9]* fallos" salida_tests_capa0.txt; then
             echo "::error::La suite de Capa 0 tiene fallos"; exit 1
           fi
-          if ! grep -qE "SUITE_CAPA0: [0-9]+ pruebas, 0 fallos" salida_tests.txt; then
-            echo "::error::No se encontró el resumen verde de la suite"; exit 1
+          if ! grep -qE "SUITE_CAPA0: [0-9]+ pruebas, 0 fallos" salida_tests_capa0.txt; then
+            echo "::error::No se encontró el resumen verde de la suite Capa 0"; exit 1
+          fi
+
+      - name: Suites independientes de los 6 Servicios Base + aislamiento sin módulos Opt-In
+        run: |
+          for scene in \
+            res://tests/test_game_flow.tscn \
+            res://tests/test_save_service.tscn \
+            res://tests/test_event_bus.tscn \
+            res://tests/test_input_router.tscn \
+            res://tests/test_audio_service.tscn \
+            res://tests/test_quality_service.tscn \
+            res://tests/test_core_isolation.tscn; do
+            echo "::group::Ejecutando $scene"
+            "$GODOT_DIR/godot_editor" --headless --path runtime-godot "$scene"
+            echo "::endgroup::"
+          done
+          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
+            res://tests/test_core_services.tscn | tee salida_tests_core.txt
+          grep -q "REPORTE_CORE_SERVICES_JSON" salida_tests_core.txt
+          if ! grep -qE "SUITE_CORE_SERVICES: [0-9]+ pruebas, 0 fallos" salida_tests_core.txt; then
+            echo "::error::La suite de Servicios Base tiene fallos"; exit 1
+          fi
+
+      - name: Validación agnóstica multi-género (Ajedrez, Cartas, Puzle, Carreras 3D, Acción 3D)
+        run: |
+          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
+            res://tests/test_agnostic_genres.tscn | tee salida_agnostic.txt
+          grep -q "REPORTE_AGNOSTIC_JSON" salida_agnostic.txt
+          if ! grep -qE "SUITE_AGNOSTIC_GENRES: [0-9]+ pruebas, 0 fallos" salida_agnostic.txt; then
+            echo "::error::La validación agnóstica multi-género falló"; exit 1
           fi
 
       - name: Caso de validación — endless runner de cubos vía Capa 0
@@ -70,6 +98,8 @@ jobs:
         with:
           name: reports-puente
           path: |
-            salida_tests.txt
+            salida_tests_capa0.txt
+            salida_tests_core.txt
+            salida_agnostic.txt
             salida_builder.txt
             runtime-godot/generado/

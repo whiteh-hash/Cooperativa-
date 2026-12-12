@@ -1,7 +1,7 @@
 # PUENTE.md — Mapa del puente del agente (GodotBridge)
 
-Versión: 1.2 (2026-12-11). Referencia: spec v0.3.1 §8.
-Este documento se escribe ANTES de la Fase 1. La Fase 1 no arranca sin él completo.
+Versión: 1.3 (2026-12-11). Referencia: `plan.md` v0.3.2 §7–§8 y `CORE_CONTRACTS.md`.
+Capa 0 (24 herramientas + ping) validada en hardware Android y headless. Capa 1 reorganizada bajo arquitectura en 3 capas (servicios universales + bloques opt-in), sin supuestos de género.
 
 ## 0. Contrato de respuesta estándar
 
@@ -129,54 +129,60 @@ El caso de validación del endless runner de cubos (§15 de la spec) se construy
 íntegramente vía estas 24 herramientas por `tools/builder_endless_runner.gd`
 (19 pasos, 0 fallos headless).
 
-## 3. Capa 1 — Compuestos mínimos de Fase 1 (16 herramientas)
+## 3. Capa 1 — Compuestos universales y bloques Opt-In (Fase 1, v1.3)
 
-Existen para ahorrar llamadas al agente y para integrar verify propio. Con las 24 de
-la Capa 0 suman las ~40 de la Fase 1.
+Los compuestos existen para ahorrar llamadas al agente e integrar su propio `verify`, pero **no imponen mecánicas ni género**. Las mecánicas específicas de cada juego se construyen directamente en escenas `.tscn` y scripts `.gd` reales usando Capa 0 (§2).
+
+### 3.1 Compuestos sobre los 6 Servicios Base (universales, cero supuestos de género)
 
 | # | Herramienta | Qué hace | Verify |
 |---|---|---|---|
-| 25 | `entity_define` | crea la escena de una entidad desde arquetipo + componentes (§12) | escena guarda y instancia sin errores |
-| 26 | `rule_define` | registra una regla genérica condición → acción | regla listada y disparable en test headless |
-| 27 | `camera_setup_follow` | cámara primera/tercera/orbital/fija con parámetros | posición de la cámara sigue al objetivo tras N frames |
-| 28 | `input_map_action` | mapea una acción abstracta a gesto táctil, tecla o mando | `InputMap` contiene la acción con el dispositivo pedido |
-| 29 | `physics_setup_body` | cuerpo (CharacterBody/RigidBody/StaticBody) con capas y forma | nodos de colisión presentes y capas correctas |
-| 30 | `movement_setup` | cinemática básica (velocidad, salto, gravedad) | smoke test headless de movimiento y aterrizaje |
-| 31 | `ui_build_screen` | construye pantallas desde datos: menú, pausa, carga, victoria, derrota, créditos, opciones (§13) | escena guarda; botones conectados; navegación completa |
-| 32 | `ui_build_hud` | HUD desde datos (puntuación, barras, contadores) | HUD visible en `game_capture` |
-| 33 | `save_configure` | guardado por slots con serialización de estado | roundtrip guardar/cargar restaura el estado |
-| 34 | `scene_register` | registra escena con tipo y transición | el registro la contiene y `game_run` la carga |
-| 35 | `spawn_define` | reglas de spawn por densidad, no por cantidad fija | regla listada; densidad respetada en test |
-| 36 | `victory_define` | condición de victoria (§12) | condición listada y evaluada en test |
-| 37 | `defeat_define` | condición de derrota (§12) | condición listada y evaluada en test |
-| 38 | `quality_adaptive_configure` | objetivo de FPS y degradación (sombras, distancia, resolución) | ajustes aplicados y legibles en ProjectSettings |
-| 39 | `project_metadata_set` | nombre, icono, orientación, idiomas en project.godot | ProjectSettings refleja los valores |
-| 40 | `test_run_design_checks` | ejecuta las pruebas automáticas de §9.2 derivadas del documento de diseño | informe con cada prueba: pasada/fallada + evidencia |
+| 25 | `flow_state_register` | registra un estado propio del juego en `GameFlow` (escena opcional, pausa, datos) | estado listado en `GameFlow.get_registered_states()` |
+| 26 | `flow_transition_define` | define transición `(desde, hasta, trigger)` en `GameFlow` | transición resuelta al validar flujo |
+| 27 | `flow_go` | ejecuta cambio de estado o trigger en `GameFlow` | `get_current_state() == destino` |
+| 28 | `save_slot_configure` | configura directorio seguro (`user://`), versión de esquema y cuota en `SaveService` | configuración aplicada y leída |
+| 29 | `save_write_read` | guarda o lee un payload JSON arbitrario en un slot de `SaveService` | roundtrip escribir/leer idéntico |
+| 30 | `event_bus_emit` | emite o inspecciona eventos desacoplados en `EventBus` | evento en historial reciente y suscriptores notificados |
+| 31 | `input_action_bind` | registra acciones abstractas y bindings en `InputRouter` (`InputMap` real) | `InputMap.has_action()` y eventos presentes |
+| 32 | `audio_buses_setup` | crea/ajusta buses (`Master`, `Music`, `SFX`, `UI`), volúmenes y mute en `AudioService` | buses presentes en `AudioServer` con volumen leído |
+| 33 | `quality_profile_configure` | aplica perfil (`low`/`medium`/`high`) y umbral adaptativo en `QualityService` | ajustes aplicados y perfil confirmado |
+| 34 | `project_metadata_set` | nombre, icono, orientación e idiomas en `project.godot` | `ProjectSettings` refleja los valores |
+| 35 | `test_run_design_checks` | ejecuta pruebas automáticas (§9.2) sobre cualquier escena/género sin asumir mecánicas | informe con cada prueba: pasada/fallada + evidencia |
 
-## 4. Capa 1 — Compuestos de Fases 2 y siguientes (catálogo nominal)
+### 3.2 Compuestos de Bloques Opt-In (solo si el género los solicita)
 
-Se implementan al llegar su fase, cumpliendo la regla de admisión. ~55–70 nombres
-previstos; el total de v1 queda en ~100–130 herramientas.
+Ninguno es obligatorio para arrancar un juego; corresponden a `res://addons/unbound/modules/`.
 
-**Fase 2 — presentación y feedback:**
+| # | Herramienta | Qué hace | Verify |
+|---|---|---|---|
+| 36 | `touch_controls_attach` | adjunta controles táctiles virtuales (joystick/botones/gestos) conectados a `InputRouter` | nodos táctiles presentes y emitiendo al `InputRouter` |
+| 37 | `camera_rig_attach` | adjunta cámara opcional (2D, 3D orbital/seguimiento/fija) sobre un objetivo o escena | cámara activa (`current == true`) en el árbol |
+| 38 | `stat_bag_attach` | adjunta contenedor genérico de atributos (`Dictionary` reactivo, sin nombres fijos) | lectura/escritura de clave en el nodo confirmada |
+| 39 | `ui_template_build` | genera pantallas base opcionales (menú, pausa, opciones, créditos, HUD data-driven) | escena guarda; señales conectadas sin errores |
+| 40 | `pointer_selector_attach` | adjunta selector táctil/raycast 2D o 3D para juegos de tablero, cartas, puzle o estrategia | raycast/hit responde ante evento de toque |
+
+## 4. Capa 1 — Compuestos especializados de fases siguientes (todos Opt-In)
+
+Permanecen como módulos opcionales activados solo cuando el diseño los pide, cumpliendo R1–R3:
+
+**Fase 2 — presentación y feedback (opt-in):**
 `shader_create`, `shader_set_param`, `material_create_pbr`, `material_set_param`,
-`material_assign_mesh`, `environment_setup` (tonemapping, niebla, exposición — §7.1),
-`light_setup_shadows`, `animation_add_clip`, `animation_play_control`,
-`particles_emit_setup`, `audio_setup_buses`, `audio_play_2d3d`, `audio_attach_sfx`,
-`mesh_lod_generate` (Capa 3 de §10.3), `mesh_import_validate`.
+`material_assign_mesh`, `environment_setup`, `light_setup_shadows`, `animation_add_clip`,
+`animation_play_control`, `particles_emit_setup`, `audio_play_2d3d`, `audio_attach_sfx`,
+`mesh_lod_generate`, `mesh_import_validate`.
 
-**Fase 3 — mundo abierto:**
+**Fase 3 — mundos extensos / streaming (opt-in):**
 `chunk_stream_configure`, `biome_define`, `procedural_seed_set`, `multimesh_populate`,
-`occluder_generate`, `impostor_assign`, `pool_configure`, `npc_density_define`.
+`occluder_generate`, `impostor_assign`, `pool_configure`, `entity_density_define`.
 
 **Fases 4–5 — soporte del agente y de la app:**
 `asset_search`, `asset_info`, `asset_resolve`, `asset_validate_budget`,
 `asset_register_license`, `i18n_add_locale`, `i18n_translate_key`,
-`accessibility_set` (escalado UI, subtítulos), `options_bind` (enlaza Ajustes §18.6),
-`profile_capture` (FPS/RAM en juego), `export_zip_build`, `credits_manifest_build`,
-`store_cache_list` (tienda §18.5), `dialogue_tree_define`, `vehicle_setup`,
-`joint_setup`, `navmesh_bake`, `ai_behavior_define` (estados + percepción, LimboAI),
-`tilemap_paint_rule`, `network_deny_audit` (verifica que no quede superficie de red).
+`accessibility_set`, `options_bind`, `profile_capture`, `export_zip_build`,
+`credits_manifest_build`, `store_cache_list`, `dialogue_tree_define`,
+`physics_setup_body` (opt-in), `vehicle_setup` (opt-in), `joint_setup` (opt-in),
+`navmesh_bake` (opt-in), `ai_behavior_define` (opt-in), `tilemap_paint_rule` (opt-in),
+`network_deny_audit`.
 
 **Dominios postergados explícitamente (v1 no los implementa):**
 XR (dominio 23) y Networking en tiempo de juego (dominio 14) quedan sin herramientas

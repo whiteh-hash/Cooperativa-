@@ -181,7 +181,16 @@ func _dispatch(herramienta: String, args: Dictionary) -> Dictionary:
                 "run_headless_test":
                         return _fail("run_headless_test es asíncrona: usa dispatch_json_async (espera frames del motor)", null, "run_headless_test")
                 _:
-                        return _fail("Herramienta desconocida: %s (Capa 0: 24 herramientas + ping)" % herramienta, null, herramienta)
+                        var capa1 := GodotBridgeCapa1.dispatch(self, herramienta, args)
+                        if bool(capa1.get("handled", false)):
+                                if bool(capa1.get("ok", false)):
+                                        if bool(capa1.get("mutated", false)):
+                                                _escrituras += 1
+                                        if bool(capa1.get("settings_mutated", false)):
+                                                _ajustes_cambiados += 1
+                                        return _ok(capa1.get("evidencia"))
+                                return _fail(String(capa1.get("error", "Error en Capa 1")), capa1.get("evidencia"), herramienta)
+                        return _fail("Herramienta desconocida: %s (Capa 0 + Capa 1 base)" % herramienta, null, herramienta)
 
 
 func _ok(evidencia: Variant) -> Dictionary:

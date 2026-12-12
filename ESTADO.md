@@ -1,10 +1,30 @@
 # ESTADO — Unbound Studio
 
 Última actualización: 2026-12-11
-Versión de la especificación: v0.3.1 (sin cambios de diseño; PUENTE.md sube a 1.1)
-Fase actual: Fase 0 (Validación técnica) — **código completo y validado en CI-like headless; APK debug YA compilado localmente con el flujo completo**; pendiente de las pruebas físicas en el teléfono
+Versión de la especificación: **v0.3.2** (arquitectura de Núcleo Agnóstico Profesional en 3 capas; `PUENTE.md` v1.3; `CORE_CONTRACTS.md` v1.0)
+Fase actual: **Fase 0 validada en teléfono real** · **Fase 1 (Servicios Base del Núcleo + compuestos universales + validación agnóstica) implementada y verificada en headless con Godot 4.8.stable**; listos para avanzar con los bloques Opt-In de Fase 1 (§3.2 de `PUENTE.md`)
 
-## Qué se hizo
+## Qué se hizo en Fase 1 — Núcleo Agnóstico de 3 Capas (2026-12-11)
+- **Especificación y contratos (`plan.md` v0.3.2, `PUENTE.md` v1.3, `CORE_CONTRACTS.md` v1.0):**
+  - Adoptado el Núcleo Agnóstico Profesional en 3 capas: Capa 1 (6 Servicios Base universales), Capa 2 (Bloques Opt-In independientes) y Capa 3 (libertad directa sobre Godot 4 `.tscn` / `.gd` vía Capa 0 sin DSL intermedio).
+  - Corregida §12 de `plan.md` (diseño descriptivo libre sin imponer `entidades`/`salud`/`inventarios`/`spawns`).
+  - Reorganizada Capa 1 de `PUENTE.md` en compuestos universales (§3.1) y módulos Opt-In (§3.2).
+- **Implementación de los 6 Servicios Base en `runtime-godot/addons/unbound/core/`:**
+  - `game_flow.gd` (`UnboundGameFlow`): máquina de estados definida por cada juego sin secuencia fija ni supuestos de género.
+  - `save_service.gd` (`UnboundSaveService`): persistencia JSON por slots con sanitización de `slot_id` y confinamiento estricto en `user://`.
+  - `event_bus.gd` (`UnboundEventBus`): bus desacoplado por evento y scope con limpieza de ámbitos y poda de callables muertos.
+  - `input_router.gd` (`UnboundInputRouter`): registro dinámico en `InputMap` (teclado, ratón, gamepad) e inyección virtual `InputEventAction`.
+  - `audio_service.gd` (`UnboundAudioService`): buses `Master`/`Music`/`SFX`/`UI` en `AudioServer` + pool de `AudioStreamPlayer`.
+  - `quality_service.gd` (`UnboundQualityService`): perfiles `low`/`medium`/`high` y degradación adaptativa por ventana deslizante de FPS.
+  - `unbound_core.gd` (autoload `UnboundCore` en `project.godot`) y `godot_bridge_capa1.gd` (11 compuestos universales §3.1 integrados en `GodotBridge` conservando las 24 herramientas Capa 0 + `ping` y todas las reglas del sandbox).
+- **Verificación headless con binario oficial Godot `4.8.stable.official.6b1d9928d`:**
+  - `test_runner.tscn` (Capa 0): **69 pruebas, 0 fallos**.
+  - Suites independientes de los 6 Servicios Base + aislamiento sin módulos Opt-In (`test_core_services.tscn` y `.tscn` individuales): **77 pruebas, 0 fallos** (`GameFlow` 12/12, `SaveService` 12/12, `EventBus` 8/8, `InputRouter` 6/6, `AudioService` 7/7, `QualityService` 7/7, `CoreIsolation+Capa1` 25/25).
+  - Validación agnóstica multi-género (`test_agnostic_genres.tscn`): **15 pruebas, 0 fallos** construyendo y ejecutando vía puente **Ajedrez 8x8**, **Cartas**, **Rompecabezas 3x3**, **Carreras arcade 3D** y **Acción 3D (`CharacterBody3D`)**.
+  - Caso de validación endless runner (`builder_endless_runner.tscn`): **19 pasos, 0 fallos**.
+  - CI actualizada en `.github/workflows/bridge-tests.yml` para ejecutar todas las suites anteriores en Ubuntu.
+
+## Qué se hizo en Fase 0 (base previa)
 - **Fase 0, punto 1 (minSdk): RESUELTO.** Godot 4.8.0.stable exige **minSdk 24** —
   leído del manifiesto del AAR real descargado de Maven Central, no de documentación
   secundaria. Fijado `minSdk = 24` en `app/build.gradle.kts`.
@@ -36,18 +56,18 @@ Fase actual: Fase 0 (Validación técnica) — **código completo y validado en 
   `game_input` y avance de distancia verificados por el motor.
 - **Workflows:** `build.yml` real (plantillas de exportación + export AAR oficial
   + Gradle) y nuevo `bridge-tests.yml` (suite + builder en Actions). YAML validado.
-- PUENTE.md actualizado a **v1.1** (transporte, convenciones JSON, sync/async,
-  espejo user://).
+- PUENTE.md actualizado a **v1.3** (transporte, convenciones JSON, sync/async,
+  espejo user:// y compuestos universales).
 
 ## Qué se rompió
 - Nada rompiendo: no había código previo. Dos hallazgos de diseño registrados
   (no contradicen la spec, la concretan):
   1. `game_input` y `run_headless_test` son **asíncronas** (esperan frames del
      motor para verificar): el puente expone `dispatch_json_async` para ellas y
-     el resto responde síncrono. Documentado en PUENTE.md v1.1.
+     el resto responde síncrono. Documentado en PUENTE.md v1.1+.
   2. En dispositivo `res://` es de solo lectura (APK): el puente redirige las
-     escrituras a un espejo `user://unbound/` (PUENTE.md v1.1) y la persistencia
-     real de ajustes va por el punto de control §9.3.
+     escrituras a un espejo `user://unbound/` (PUENTE.md v1.1+) y la persistencia
+     real de ajustes va por el punto de control (§9.3).
 
 ## Compilación local (11-dic-2026): APK debug producido y verificado
 
@@ -135,38 +155,35 @@ y smoke OK tras el cambio. Nota: el certificado debug del rebuild es nuevo (el
 keystore de la primera build no persistió) → **desinstalar la app vieja antes de
 instalar la r2**.
 
-## Qué sigue (Fase 0 — lo que exige el teléfono real)
-1. **Instalar el APK ya compilado** (`unbound-studio-v0.3.1-fase0-debug.apk`,
-   ver INSTALAR.md). El push a GitHub y `build.yml` quedan para reproducibilidad
-   del flujo (el flujo ya se validó localmente; bugs corregidos, ver sección
-   "Compilación local").
-2. **Spike del puente en el teléfono:** medir latencia ping x10 en la pantalla del
-   spike y **supervivencia a rotación** (el manifest ya declara `configChanges`).
-   Si la señal `tool_request` no llega, revisar registro del plugin en logcat.
-3. Medir FPS y RAM base del motor vacío (escena principal) en el teléfono.
-4. Validar KTX2 con `GLTFDocument` en runtime; dejar definida la cadena de fallback.
-5. Validar Terrain3D, LimboAI y la extensión de meshoptimizer en arm64-v8a vía CI.
-6. Ciclo cero-PC: disparar `assets.yml` desde el teléfono, procesar un asset pesado
-   de Poly Haven sin LOD y consumirlo en la app dentro de presupuesto.
-7. Si `build.yml` falla en el paso de export AAR: revisar versión de
-   `androidResources.ignoreAssetsPattern` en el DSL (única línea de riesgo
-   sintáctico) y que la plantilla Android se haya instalado en `res://android/build`.
+**Prueba exitosa en teléfono real (11-dic-2026, post-fix `has_java_method`):**
+- **Causa del fallo en `r2`:** en Godot 4, `JNISingleton.has_method()` siempre
+  devuelve `false` para métodos Java/Kotlin `@UsedByGodot`; el método real de
+  inspección en `JNISingleton` es `has_java_method()`.
+- **Fix aplicado:** `_plugin_tiene_metodo()` en `godot_bridge.gd` (usa
+  `has_java_method()` con fallback a `has_method()`) + `plugin.connect("tool_request", _on_tool_request)` + lookup en `GodotPluginRegistry` en `MainActivity.kt`.
+- **Resultados medidos en dispositivo físico:**
+  - Estado del motor: `Unbound Studio — motor vivo, puente conectado al plugin Kotlin`
+  - Primer ping: `61.74 ms · 4.8.0-stable · puente 1.0.1`
+  - **Latencia ping x10:** media **15.76 ms** · mín **9.85 ms** · máx **17.13 ms**
+  - `classdb_list(CharacterBody)`: `CharacterBody2D, CharacterBody3D`
+  - `node_create + node_delete`: crear `true` (`/root/NodoDelSpike`) · borrar `true`
+  - `list_allowed_apis`: lista negra completa devuelta
+  - `game_errors`: `total 0`
+
+## Qué sigue (siguiente paso de Fase 1)
+1. **Bloques Opt-In de Capa 1 (`PUENTE.md` §3.2):** implementar los módulos independientes en `res://addons/unbound/modules/` (`touch_controls`, `camera_rig`, `stat_bag`, `ui_templates`, `pointer_selector`) y sus compuestos opcionales, manteniendo cero acoplamiento con los 6 Servicios Base.
+2. **Validaciones hardware opcionales restantes de Fase 0:** supervivencia a rotación, FPS/RAM base, KTX2 en `GLTFDocument`, Terrain3D/LimboAI/meshoptimizer en CI y ciclo cero-PC con `assets.yml`.
 
 ## Decisiones
-Decididas (v0.3.1, 2026-12-11):
+Decididas (v0.3.1–v0.3.2, 2026-12-11):
+- [x] Arquitectura en 3 capas agnóstica al género: 6 Servicios Base universales + bloques Opt-In + construcción libre en Godot 4 (`.tscn`/`.gd` reales, sin DSL intermedio).
 - [x] Esquema de capacidades: lista blanca amplia + lista negra explícita y recursiva.
 - [x] Meta de rendimiento: 30 FPS estables en 4 GB con Compatibility.
 - [x] Alcance del agente en v1: datos + scripts restringidos.
 - [x] Conteo del puente: dos capas, ~100–130 herramientas en v1.
-
-Nuevas (esta sesión, 2026-12-11):
-- [x] **Pin Maven: `org.godotengine:godot:4.8.0.stable`** (verificado en Maven
-      Central: publicado 10-dic-2026). Cierra el punto 2 de Fase 0.
-- [x] **minSdk = 24** (manifiesto del AAR 4.8.0.stable). Cierra el punto 1.
-- [x] Transporte del puente: API oficial de plugins Android (`GodotPlugin` +
-      `@UsedByGodot` + `emitSignal`) como implementación del "JNI directo" de §4 —
-      es JNI por debajo y es el camino documentado por Godot. Spike en teléfono
-      confirma latencia y rotación antes de considerar alternativas.
+- [x] **Pin Maven: `org.godotengine:godot:4.8.0.stable`** (verificado en Maven Central).
+- [x] **minSdk = 24** (manifiesto del AAR 4.8.0.stable).
+- [x] Transporte del puente: API oficial de plugins Android (`GodotPlugin` + `@UsedByGodot` + `emitSignal`) validado en teléfono físico.
 
 Pendientes:
 - [ ] Nombre público de la app (conflicto con "Unbound Studio" en Play). Decisión de
@@ -176,10 +193,8 @@ Pendientes:
       decidir la marca).
 
 ## Estado de fases
-- [~] Fase 0 — Validación técnica: código y CI listos; falta validar en el
-      teléfono real (puntos 3-8 del bloque anterior)
-- [ ] Fase 1 — Núcleo general + puente mínimo (endless runner de cubos ya
-      validado vía Capa 0; falta el núcleo de módulos y compuestos Capa 1)
+- [x] Fase 0 — Validación técnica: puente Kotlin ↔ Godot 4.8 validado en hardware real (`15.76 ms` media) y CI headless verde.
+- [~] Fase 1 — Núcleo general + puente mínimo: **Servicios Base (6/6), compuestos universales (§3.1, 11/11), pruebas de aislamiento (77/77) y validación agnóstica 5 géneros (15/15) completados y verdes**; faltan bloques Opt-In (§3.2).
 - [ ] Fase 2 — Compuestos de dominio (endless runner real)
 - [ ] Fase 3 — Plantilla de mundo abierto
 - [ ] Fase 4 — Agente Kotlin completo

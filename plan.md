@@ -1,12 +1,12 @@
 
 
-# Unbound Studio — Especificación técnica v0.3.1
+# Unbound Studio — Especificación técnica v0.3.2
 
-Revisión: 2026-12-11. Sustituye a la v0.3. Aplica los parches de estructura acordados: principio Cero PC (§2), proceso único con JNI directo (§4), pipeline de assets sin computadora propia (§10.3), puente en dos capas (§8.4), Fase 0 ampliada (§19) y decisiones fijadas (§21).
+Revisión: 2026-12-11 (v0.3.2). Adopta la arquitectura de **Núcleo Agnóstico Profesional en 3 capas** (Servicios Base universales + Bloques Opt-In + Libertad total sobre Godot), corrige §12 para describir comportamiento deseado sin esquema rígido de género, y amplía §15/§19 con validación multi-género.
 
 0. Resumen ejecutivo
 
-Unbound Studio es una app Android (Kotlin + Jetpack Compose) que permite a cualquier persona describir un videojuego y obtener un juego completo, jugable y exportable. El motor Godot 4.8 se integra como biblioteca oficial de Android (MIT), dentro de la misma app, sin Termux ni servidores locales. Un agente de IA en Kotlin construye cada juego usando un núcleo general agnóstico al género y un puente de herramientas que toca el motor real vía ClassDB, SceneTree, ResourceSaver y ProjectSettings.
+Unbound Studio es una app Android (Kotlin + Jetpack Compose) que permite a cualquier persona describir un videojuego y obtener un juego completo, jugable y exportable. El motor Godot 4.8 se integra como biblioteca oficial de Android (MIT), dentro de la misma app, sin Termux ni servidores locales. Un agente de IA en Kotlin construye cada juego directamente con Godot real (escenas `.tscn`, scripts `.gd` bajo sandbox y recursos nativos) apoyado en un puente de herramientas (`GodotBridge`) y 6 servicios base universales.
 
 Lo que cambia en v0.3 respecto a v0.2:
 
@@ -105,39 +105,38 @@ Sobre el Editor de Godot en Android: existe build experimental del editor para A
 
 ---
 
-7. Núcleo general (reemplaza los módulos de género de v0.2)
+7. Núcleo general en 3 capas (arquitectura v0.3.2 — cero límites de género)
 
-El runtime es un proyecto Godot completo incluido en la app. El agente no programa cada juego desde cero: compone y configura módulos probados, y escribe scripts solo cuando el diseño pide algo que los módulos no cubren.
+El runtime es un proyecto Godot completo incluido en la app. Para no encerrar al usuario ni al agente en supuestos ocultos (como salud, gravedad, spawns o tablas de reglas JSON), el núcleo se divide estrictamente en tres capas independientes (contratos formales en `CORE_CONTRACTS.md`):
 
-7.1 Módulos generales del núcleo
+7.1 Capa 1 — Servicios Base Universales (6 servicios obligatorios, cero supuestos de género)
 
-Cada módulo es agnóstico al género. Los parámetros vienen del documento de diseño (§12).
+Lo único que todo videojuego comparte —desde un ajedrez o un juego de cartas hasta un puzle, una carrera o un mundo abierto 3D— sin imponer secuencias rígidas ni mecánicas:
 
-· Entidades y componentes: identidad, transformación, salud/estado, inventario, etiquetas. Sin "animales" ni "recetas" hardcodeadas.
-· Física y movimiento: cuerpos 2D/3D, cinemática, colisiones por capas, CharacterBody para jugador e IA.
-· Cámaras: primera persona, tercera, orbital, fija, seguimiento suave, con parámetros.
-· Controles: mapeo abstracto de acciones a táctil, teclado, mando.
-· UI genérica: menús, HUD, diálogos, puntuación, pantallas de carga/derrota/victoria desde datos.
-· Audio: buses, música, SFX, mezcla, audio 2D/3D.
-· Niveles y escenas: carga, spawn, transiciones, checkpoints.
-· IA de comportamiento: máquinas de estado y árboles de comportamiento genéricos; el agente define estados ("patrullar", "huir", "atacar") con parámetros.
-· Persistencia: guardado por slots, serialización de estado de entidades y mundo.
-· Coherencia visual: ajuste común de entorno (tonemapping, color, niebla, exposición) para que assets de distintas fuentes parezcan del mismo juego.
-· Calidad adaptable: mide FPS y reduce sombras, distancia, vegetación y resolución si baja del objetivo.
+· `GameFlow`: máquina de estados y transiciones definida por cada juego. No impone arranque→menú→nivel obligatorio.
+· `SaveService`: persistencia por slots de cualquier diccionario JSON serializable arbitrario (tablero, mazo, récord, mundo o progreso).
+· `EventBus`: mensajería desacoplada por nombre de evento y ámbito (`scope`) con limpieza segura.
+· `InputRouter`: registro dinámico de acciones en `InputMap` (teclado, ratón, mando) más inyección de acciones virtuales para controles táctiles opcionales.
+· `AudioService`: buses de audio (`Master`, `Music`, `SFX`, `UI`), volúmenes, silencio y reproducción segura.
+· `QualityService`: perfiles gráficos (`low`, `medium`, `high`), escala de render y adaptación automática ante caídas bajo 30 FPS.
 
-7.2 Plantillas como composiciones opcionales
+Invariante de aislamiento: ninguno de estos 6 servicios depende de módulos opcionales de la Capa 2.
 
-Las plantillas (mundo abierto, endless runner, shooter, puzzle, RPG, terror, plataformas) son composiciones de los módulos anteriores con parámetros por defecto. El agente puede ignorarlas y componer desde cero. Ninguna plantilla limita el género. Se documentan en §14 como referencia, no como marco.
+7.2 Capa 2 — Bloques Opt-In (módulos independientes no obligatorios)
 
-7.3 Scripts del agente
+Biblioteca modular de piezas reutilizables (movimiento 2D/3D, física, cámaras, selección por toque/raycast, atributos genéricos `StatBag`, inventarios, controladores táctiles y plantillas de UI). Ningún módulo es obligatorio: el agente incorpora únicamente los que el juego solicitado necesita. Las plantillas (mundo abierto, endless runner, tablero, cartas, puzle, plataformas) son composiciones de referencia, nunca un marco cerrado.
 
-Godot no tiene sandbox real para scripts. Mitigación:
+7.3 Capa 3 — Libertad total de construcción en Godot y Scripts del agente
 
-1. Análisis estático antes de compilar: rechazar APIs fuera de la lista permitida (acceso a archivos fuera del proyecto, red, ejecución de procesos, Expression, singletons no autorizados).
-2. Compilación en vivo con GDScript.new(); si falla, se devuelve al agente el error real con línea y carácter.
+Godot sigue siendo el motor real de construcción y ejecución. El agente crea escenas `.tscn`, scripts `.gd` y recursos nativos usando directamente las APIs reales del motor vía Capa 0 (ClassDB, SceneTree, ResourceSaver, ProjectSettings), sin ningún lenguaje intermedio ni segundo motor paralelo.
+
+Godot no tiene sandbox real para scripts. Mitigación conservada (no negociable):
+
+1. Análisis estático antes de compilar: rechazar APIs fuera de la lista permitida (acceso a archivos fuera del proyecto, red, ejecución de procesos, `Expression`, singletons no autorizados).
+2. Compilación en vivo con `GDScript.new()`; si falla, se devuelve al agente el error real con línea y carácter.
 3. Ejecución headless para verificar que el script no rompe el juego.
 4. Lista de APIs permitidas configurable (§8.3).
-5. Lista negra recursiva (v0.3.1): un script generado que hace load() de otro script del proyecto pasa el mismo análisis, y el script cargado hereda las mismas restricciones. El análisis estático es mitigación, no garantía; se documenta como tal.
+5. Lista negra recursiva (v0.3.1): un script generado que hace `load()`/`preload()` de otro script del proyecto pasa el mismo análisis, y el script cargado hereda las mismas restricciones. El análisis estático es mitigación, no garantía; se documenta como tal.
 
 Los scripts solo pueden usar la API pública de los módulos de Unbound Studio y nodos de escena.
 
@@ -369,9 +368,9 @@ Antes del prompt, el usuario completa la ficha. Sin género bloqueado.
 
 Nota v0.3: se elimina el campo "Plantilla o género" como obligatorio. El usuario describe el género en el prompt; el agente lo interpreta y propone la composición de módulos adecuada. Las plantillas son sugerencias en el prompt, no un campo de la ficha.
 
-12. Documento de diseño genérico (reemplaza el esquema fijo de v0.2)
+12. Documento de diseño genérico (v0.3.2 — descriptivo, sin jaula de género)
 
-El juego se guarda como datos: documento de diseño, scripts del agente y referencias a assets. Sin campos fijos de género. Esquema:
+El documento de diseño sirve para que usuario y agente acuerden **qué experiencia y comportamiento desea el juego**, nunca como un esquema rígido que limite a Godot. La implementación real vive en escenas `.tscn` y scripts `.gd` nativos apoyados en los 6 Servicios Base y los bloques Opt-In que apliquen.
 
 ```json
 {
@@ -379,62 +378,40 @@ El juego se guarda como datos: documento de diseño, scripts del agente y refere
     "nombre": "string",
     "logo": "string",
     "orientacion": "vertical|horizontal",
-    "camara": "string",
     "calidad": "baja|media|alta",
     "idiomas": ["es", "en"]
   },
-  "genero": "string (libre, interpretado por el agente)",
-  "escenas": [
-    {
-      "id": "string",
-      "tipo": "menu|nivel|cinematica|creditos",
-      "entidades": [
-        {
-          "arquetipo": "string",
-          "componentes": {
-            "transform": {},
-            "fisica": {},
-            "ia": {"estados": [], "parametros": {}},
-            "salud": {},
-            "inventario": {}
-          }
-        }
-      ],
-      "reglas": [
-        {"cuando": {"tipo": "evento", "params": {}}, "entonces": {"tipo": "accion", "params": {}}}
-      ],
-      "spawns": [
-        {"arquetipo": "string", "densidad": "por_bioma|por_area", "params": {}}
-      ],
-      "condiciones_victoria": [],
-      "condiciones_derrota": []
-    }
+  "vision": "string (descripción libre de la experiencia, estética y ritmo)",
+  "flujo_deseado": {
+    "estados": ["string (ej. portada, partida, pausa, resultado — libre por juego)"],
+    "estado_inicial": "string",
+    "transiciones_clave": ["string"]
+  },
+  "interaccion_y_controles": "string (táctil directo, drag, cartas, joystick, botones, etc.)",
+  "mecanicas_y_reglas_narrativas": [
+    "string (comportamiento deseado en lenguaje claro, sin forzar formato cuando/entonces)"
   ],
-  "progresion": "opcional, definida por el agente según el género",
-  "economia": "opcional",
+  "modulos_opcionales_sugeridos": ["string (solo si aplican: p.ej. camera_rig, touch_controls, stat_bag)"],
   "assets": [{"id": "string", "tipo": "string"}],
-  "scripts": ["string"]
+  "criterios_de_aceptacion": ["string (qué debe probarse para darlo por bueno)"]
 }
 ```
 
-Reglas de diseño:
+Reglas de diseño v0.3.2:
 
-· No hay "cantidad fija" de nada; se usan densidades o fórmulas.
-· No hay "tamano": 1024 fijo; el tamaño se deriva del diseño.
-· No hay "animales" como campo; hay entidades con arquetipos y componentes.
-· Las reglas son genéricas: condición → acción.
+· No imponer `entidades`, `salud`, `inventarios`, `spawns` ni `CharacterBody` cuando el género no los usa.
+· No restringir estados ni pantallas: un puzle o tablero puede abrir directamente en la partida si el diseño así lo pide.
+· El documento guía al agente y genera las pruebas de aceptación (§9.2); nunca reemplaza el árbol de escenas ni GDScript de Godot.
 
-13. Estructura obligatoria de cada juego
+13. Estructura de producto recomendada (configurable por juego)
 
-Unbound Studio genera siempre, sin que el usuario lo pida:
+Por defecto, Unbound Studio ofrece bloques de UI reutilizables (opt-in) para:
 
-· Pantalla de arranque con el logo.
-· Menú principal: Jugar, Continuar, Opciones, Créditos, Salir.
-· Opciones: volumen de música y efectos, calidad gráfica, sensibilidad de controles, idioma.
-· Menú de pausa, pantalla de carga, pantallas de derrota y victoria.
-· Créditos generados automáticamente con Godot, Unbound Studio y licencias de todos los assets.
+· Pantalla de arranque con el logo (opcional).
+· Menú principal / pausa / opciones (volumen, calidad gráfica, sensibilidad, idioma) / créditos con licencias de assets y aviso MIT de Godot.
+· Estados de resultado (victoria, derrota, puntuación o fin de partida) definidos por cada juego en `GameFlow`.
 
-El usuario puede personalizar colores, estilo de menús, música e imagen de portada por chat o con controles.
+El agente conecta estos bloques mediante `GameFlow`, `SaveService`, `AudioService`, `InputRouter` y `QualityService`, pudiendo omitir o adaptar pantallas según el género y la ficha del usuario.
 
 14. Plantilla de mundo abierto (referencia técnica, no límite)
 
@@ -448,26 +425,17 @@ Documentar y prototipar como caso avanzado del núcleo general:
 · Ecosistema de IA: aparición y desaparición de NPCs por densidad alrededor del jugador, no por spawn fijo.
 · Presupuestos medibles: triángulos por chunk, número máximo de draw calls, RAM objetivo. Sin números, no es plantilla.
 
-15. Caso de validación: endless runner tipo Subway Surfers
+15. Validación agnóstica multi-género (reemplaza al runner como única prueba)
 
-Aclaración explícita: este caso no es la meta del proyecto. Sirve para validar que el núcleo general + puente pueden construir un juego reconocible y completo.
+El endless runner de cubos sigue siendo un caso de validación útil para 3D en tiempo real, pero **no basta por sí solo**. Para demostrar que el núcleo de 3 capas no favorece ningún género ni bloquea la creatividad del agente sobre Godot, la validación exige probar géneros heterogéneos usando el mismo núcleo (Servicios Base + Godot real vía Capa 0):
 
-Requisitos del caso:
+1. **Tablero por turnos (Ajedrez / Damas):** grid 2D/Control, selección táctil por casilla, validación de movimientos, turnos y guardado de estado en `SaveService` sin física ni gravedad.
+2. **Cartas / Mazo:** barajado determinista, mano/descarte/pila, eventos por `EventBus` y flujo propio en `GameFlow` sin `CharacterBody`.
+3. **Rompecabezas (Puzzle):** piezas/tablero, detección de estado resuelto, deshacer/reiniciar y persistencia de progreso.
+4. **Carreras (arcade 2D/3D):** aceleración, dirección/input continuo vía `InputRouter`, vueltas/checkpoints y cámara de seguimiento opcional.
+5. **Acción 3D / Endless Runner:** física 3D, colisiones, obstáculos, HUD y rendimiento estable.
 
-· Bucle infinito de carrera.
-· Obstáculos generados proceduralmente.
-· Tres carriles con cambio lateral.
-· Salto y deslizamiento.
-· Cámara en tercera persona.
-· UI de puntuación y distancia.
-· Menús completos (§13).
-· Guardado de récord.
-
-Módulos del puente que valida: escenas/nodos, física (colisiones y move_and_slide), animación (carrera, salto, deslizamiento), shaders (materiales básicos), partículas (monedas, polvo), audio (pasos, choque), UI (puntuación), input (gestos táctiles), guardado (récord).
-
-Métrica de éxito: el agente construye el juego sin intervención humana más allá de la ficha y la aprobación del plan; el juego corre a 30 FPS estables en el teléfono de prueba; las pruebas automáticas (§9.2) pasan.
-
-Si el puente no puede construir esto, no puede construir nada más grande. Es el umbral mínimo.
+Métrica de éxito: todos estos casos corren sobre los mismos 6 Servicios Base sin que ninguno requiera módulos opcionales ajenos a su género, y pasan sus pruebas headless sin errores.
 
 ---
 
@@ -602,14 +570,14 @@ Fase 0 — Validación técnica (semanas 1–2)
 · Medir FPS y RAM base del motor vacío.
 · Entregable: APK de prueba, ESTADO.md, workflows build.yml y assets.yml activos, decisión del pin Maven registrada.
 
-Fase 1 — Núcleo general + puente mínimo
+Fase 1 — Núcleo agnóstico en 3 capas + puente mínimo
 
-· PUENTE.md ya escrito antes de arrancar (Capa 0 completa y compuestos mínimos, ~40 herramientas con esquema y verify).
-· Capa 0 del puente: reflexión, escenas, scripting.
-· Compuestos mínimos: entidades, física, movimiento, cámaras, controles, UI desde datos, guardado.
-· Pruebas automáticas (§9.2) activas desde esta fase.
-· Caso de validación: endless runner mínimo con cubos (sin shaders ni animación todavía).
-· Entregable: APK con endless runner de cubos corriendo a 30 FPS y pasando las pruebas automáticas.
+· `PUENTE.md` v1.3 y `CORE_CONTRACTS.md` actualizados antes de codificar.
+· Capa 0 del puente conservada intacta (24 herramientas + ping + sandbox recursivo).
+· 6 Servicios Base universales implementados en `runtime-godot/` (`GameFlow`, `SaveService`, `EventBus`, `InputRouter`, `AudioService`, `QualityService`) con pruebas headless independientes y verificación de aislamiento (cero dependencias de bloques Opt-In).
+· Compuestos de Capa 1 reorganizados sin supuestos de género + primeros bloques Opt-In.
+· Validación agnóstica multi-género headless (tablero/ajedrez, cartas, rompecabezas, carreras, acción 3D/endless runner).
+· Entregable: núcleo base validado en Godot 4.8 headless (0 fallos) y compilación Android lista.
 
 Fase 2 — Shaders, animación, física fina, audio, UI completa
 

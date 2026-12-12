@@ -13,8 +13,9 @@ nada cuenta como hecho si el motor no lo confirma. Especificación: `plan.md` (v
 ## 2. Fuentes de verdad (leer en este orden)
 
 1. `ESTADO.md` — estado vivo: qué se hizo, qué sigue, decisiones. Empieza siempre aquí.
-2. `plan.md` — especificación técnica v0.3.1.
+2. `plan.md` — especificación técnica v0.3.2 (núcleo agnóstico en 3 capas).
 3. `PUENTE.md` — mapa del puente: herramientas, esquemas, verify, lista negra.
+4. `CORE_CONTRACTS.md` — contratos formales de los 6 Servicios Base (`GameFlow`, `SaveService`, `EventBus`, `InputRouter`, `AudioService`, `QualityService`) e invariante de aislamiento respecto a bloques Opt-In.
 
 Si este archivo contradice a `plan.md`, manda `plan.md`. Si la práctica real contradice
 a ambos, se corrige la spec y se registra en `ESTADO.md`.
