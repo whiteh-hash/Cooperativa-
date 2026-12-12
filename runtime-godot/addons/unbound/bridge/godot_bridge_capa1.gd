@@ -19,7 +19,7 @@ const CAPA1_TOOLS := [
 
 
 static func handles(herramienta: String) -> bool:
-    return CAPA1_TOOLS.has(herramienta)
+    return CAPA1_TOOLS.has(herramienta) or GodotBridgeModules.handles(herramienta)
 
 
 ## Retorna: { "handled": bool, "ok": bool, "error": Variant, "evidencia": Variant, "mutated": bool, "settings_mutated": bool }
@@ -31,6 +31,9 @@ static func dispatch(bridge: Node, herramienta: String, args: Dictionary) -> Dic
     if core == null:
         return _err("UnboundCore autoload no está disponible en /root/UnboundCore")
     core.ensure_services()
+
+    if GodotBridgeModules.handles(herramienta):
+        return GodotBridgeModules.dispatch(bridge, core, herramienta, args)
 
     match herramienta:
         "flow_state_register":

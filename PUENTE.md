@@ -161,6 +161,8 @@ Ninguno es obligatorio para arrancar un juego; corresponden a `res://addons/unbo
 | 39 | `ui_template_build` | genera pantallas base opcionales (menú, pausa, opciones, créditos, HUD data-driven) | escena guarda; señales conectadas sin errores |
 | 40 | `pointer_selector_attach` | adjunta selector táctil/raycast 2D o 3D para juegos de tablero, cartas, puzle o estrategia | raycast/hit responde ante evento de toque |
 
+**Estado de Fase 1 (§3.1 + §3.2):** las **16 herramientas de Capa 1** (`godot_bridge_capa1.gd` + `godot_bridge_modules.gd`) y las **24 + ping de Capa 0** están implementadas y verificadas en headless (`test_core_services.tscn`: 77/77, `test_optin_modules.tscn`: 20/20, `test_agnostic_genres.tscn`: 15/15).
+
 ## 4. Capa 1 — Compuestos especializados de fases siguientes (todos Opt-In)
 
 Permanecen como módulos opcionales activados solo cuando el diseño los pide, cumpliendo R1–R3:

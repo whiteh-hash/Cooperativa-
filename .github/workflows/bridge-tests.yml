@@ -74,6 +74,15 @@ jobs:
             echo "::error::La suite de Servicios Base tiene fallos"; exit 1
           fi
 
+      - name: Suite de los 5 Bloques Opt-In (§3.2 PUENTE.md)
+        run: |
+          "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
+            res://tests/test_optin_modules.tscn | tee salida_optin.txt
+          grep -q "REPORTE_OPTIN_JSON" salida_optin.txt
+          if ! grep -qE "SUITE_OPTIN_MODULES: [0-9]+ pruebas, 0 fallos" salida_optin.txt; then
+            echo "::error::La suite de Bloques Opt-In falló"; exit 1
+          fi
+
       - name: Validación agnóstica multi-género (Ajedrez, Cartas, Puzle, Carreras 3D, Acción 3D)
         run: |
           "$GODOT_DIR/godot_editor" --headless --path runtime-godot \
@@ -100,6 +109,7 @@ jobs:
           path: |
             salida_tests_capa0.txt
             salida_tests_core.txt
+            salida_optin.txt
             salida_agnostic.txt
             salida_builder.txt
             runtime-godot/generado/

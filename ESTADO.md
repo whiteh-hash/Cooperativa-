@@ -2,7 +2,7 @@
 
 Última actualización: 2026-12-11
 Versión de la especificación: **v0.3.2** (arquitectura de Núcleo Agnóstico Profesional en 3 capas; `PUENTE.md` v1.3; `CORE_CONTRACTS.md` v1.0)
-Fase actual: **Fase 0 validada en teléfono real** · **Fase 1 (Servicios Base del Núcleo + compuestos universales + validación agnóstica) implementada y verificada en headless con Godot 4.8.stable**; listos para avanzar con los bloques Opt-In de Fase 1 (§3.2 de `PUENTE.md`)
+Fase actual: **Fase 0 validada en teléfono real** · **Fase 1 COMPLETADA** (Núcleo Agnóstico de 3 Capas: 6 Servicios Base + 5 Bloques Opt-In + 16 compuestos Capa 1 + validación multi-género verificados en Godot 4.8.stable); listos para Fase 2 / Orquestador Tool-Calling BYOK en Kotlin.
 
 ## Qué se hizo en Fase 1 — Núcleo Agnóstico de 3 Capas (2026-12-11)
 - **Especificación y contratos (`plan.md` v0.3.2, `PUENTE.md` v1.3, `CORE_CONTRACTS.md` v1.0):**
@@ -17,9 +17,16 @@ Fase actual: **Fase 0 validada en teléfono real** · **Fase 1 (Servicios Base d
   - `audio_service.gd` (`UnboundAudioService`): buses `Master`/`Music`/`SFX`/`UI` en `AudioServer` + pool de `AudioStreamPlayer`.
   - `quality_service.gd` (`UnboundQualityService`): perfiles `low`/`medium`/`high` y degradación adaptativa por ventana deslizante de FPS.
   - `unbound_core.gd` (autoload `UnboundCore` en `project.godot`) y `godot_bridge_capa1.gd` (11 compuestos universales §3.1 integrados en `GodotBridge` conservando las 24 herramientas Capa 0 + `ping` y todas las reglas del sandbox).
+- **Implementación de los 5 Bloques Opt-In en `runtime-godot/addons/unbound/modules/` + `godot_bridge_modules.gd`:**
+  - `touch_controls.gd` (`UnboundTouchControls` / `touch_controls_attach`): joystick y botones táctiles virtuales conectados a `InputRouter`.
+  - `camera_rig.gd` (`UnboundCameraRig` / `camera_rig_attach`): cámara 2D/3D (`2d_fixed`, `2d_follow`, `3d_fixed`, `3d_follow`, `3d_orbital`, `3d_top_down`).
+  - `stat_bag.gd` (`UnboundStatBag` / `stat_bag_attach`): contenedor reactivo genérico de atributos clave-valor sin nombres fijos.
+  - `ui_templates.gd` (`UnboundUiTemplates` / `ui_template_build`): pantallas opcionales data-driven (`menu`, `pause`, `options`, `credits`, `hud`).
+  - `pointer_selector.gd` (`UnboundPointerSelector` / `pointer_selector_attach`): selector táctil en modo `grid`, `2d` o `3d` raycast.
 - **Verificación headless con binario oficial Godot `4.8.stable.official.6b1d9928d`:**
   - `test_runner.tscn` (Capa 0): **69 pruebas, 0 fallos**.
   - Suites independientes de los 6 Servicios Base + aislamiento sin módulos Opt-In (`test_core_services.tscn` y `.tscn` individuales): **77 pruebas, 0 fallos** (`GameFlow` 12/12, `SaveService` 12/12, `EventBus` 8/8, `InputRouter` 6/6, `AudioService` 7/7, `QualityService` 7/7, `CoreIsolation+Capa1` 25/25).
+  - Suite de Bloques Opt-In (`test_optin_modules.tscn`): **20 pruebas, 0 fallos**.
   - Validación agnóstica multi-género (`test_agnostic_genres.tscn`): **15 pruebas, 0 fallos** construyendo y ejecutando vía puente **Ajedrez 8x8**, **Cartas**, **Rompecabezas 3x3**, **Carreras arcade 3D** y **Acción 3D (`CharacterBody3D`)**.
   - Caso de validación endless runner (`builder_endless_runner.tscn`): **19 pasos, 0 fallos**.
   - CI actualizada en `.github/workflows/bridge-tests.yml` para ejecutar todas las suites anteriores en Ubuntu.
@@ -170,9 +177,10 @@ instalar la r2**.
   - `list_allowed_apis`: lista negra completa devuelta
   - `game_errors`: `total 0`
 
-## Qué sigue (siguiente paso de Fase 1)
-1. **Bloques Opt-In de Capa 1 (`PUENTE.md` §3.2):** implementar los módulos independientes en `res://addons/unbound/modules/` (`touch_controls`, `camera_rig`, `stat_bag`, `ui_templates`, `pointer_selector`) y sus compuestos opcionales, manteniendo cero acoplamiento con los 6 Servicios Base.
-2. **Validaciones hardware opcionales restantes de Fase 0:** supervivencia a rotación, FPS/RAM base, KTX2 en `GLTFDocument`, Terrain3D/LimboAI/meshoptimizer en CI y ciclo cero-PC con `assets.yml`.
+## Qué sigue (Fase 2 / Orquestador Kotlin BYOK)
+1. **Orquestador Tool-Calling BYOK en Kotlin (Fase 4 temprana / corazón de la app):** adaptador agnóstico de proveedores LLM (`OpenAI-compatible`, `Anthropic`, `Gemini`) con API Key del usuario en Android ejecutando llamadas reales sobre `GodotBridgeClient` (`Capa 0 + Capa 1`).
+2. **Fase 2 — Compuestos Opt-In de presentación y feedback (`PUENTE.md` §4):** materiales PBR, shaders, luces/sombras, animación, partículas y audio espacial + endless runner completo.
+3. **Validaciones hardware opcionales restantes de Fase 0:** supervivencia a rotación, FPS/RAM base, KTX2 en `GLTFDocument`, Terrain3D/LimboAI/meshoptimizer en CI y ciclo cero-PC con `assets.yml`.
 
 ## Decisiones
 Decididas (v0.3.1–v0.3.2, 2026-12-11):
@@ -194,7 +202,7 @@ Pendientes:
 
 ## Estado de fases
 - [x] Fase 0 — Validación técnica: puente Kotlin ↔ Godot 4.8 validado en hardware real (`15.76 ms` media) y CI headless verde.
-- [~] Fase 1 — Núcleo general + puente mínimo: **Servicios Base (6/6), compuestos universales (§3.1, 11/11), pruebas de aislamiento (77/77) y validación agnóstica 5 géneros (15/15) completados y verdes**; faltan bloques Opt-In (§3.2).
+- [x] Fase 1 — Núcleo general + puente mínimo: **COMPLETADA** (Capa 0 24+ping `69/69`, Servicios Base 6/6 + aislamiento `77/77`, Bloques Opt-In 5/5 `20/20`, validación agnóstica 5 géneros `15/15`, endless runner `19/19`).
 - [ ] Fase 2 — Compuestos de dominio (endless runner real)
 - [ ] Fase 3 — Plantilla de mundo abierto
 - [ ] Fase 4 — Agente Kotlin completo
