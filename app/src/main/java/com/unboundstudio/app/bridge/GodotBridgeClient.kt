@@ -3,10 +3,24 @@ package com.unboundstudio.app.bridge
 import org.json.JSONObject
 
 /**
+ * Contrato de acceso al puente Godot para ViewModel, orquestador y pruebas unitarias.
+ */
+interface BridgeGateway {
+    fun llamar(
+        herramienta: String,
+        args: JSONObject = JSONObject(),
+        timeoutMs: Long = UnboundBridgePlugin.TIMEOUT_DEFAULT_MS,
+    ): GodotBridgeClient.Respuesta
+
+    fun ping(eco: String = "spike"): GodotBridgeClient.Respuesta =
+        llamar("ping", JSONObject().put("eco", eco))
+}
+
+/**
  * Cliente tipado del puente para el lado Kotlin (Fase 0: spike; Fase 4: agente).
  * Parsea el contrato estándar de PUENTE.md §0 y mide latencia con nanotime.
  */
-class GodotBridgeClient(private val plugin: UnboundBridgePlugin) {
+class GodotBridgeClient(private val plugin: UnboundBridgePlugin) : BridgeGateway {
 
     /** Respuesta con el contrato estándar del puente. */
     data class Respuesta(
@@ -22,7 +36,7 @@ class GodotBridgeClient(private val plugin: UnboundBridgePlugin) {
      * Ejecuta una herramienta y espera la respuesta del motor real.
      * Bloqueante: llamar desde un hilo de trabajo (Dispatchers.IO).
      */
-    fun llamar(herramienta: String, args: JSONObject = JSONObject(), timeoutMs: Long = UnboundBridgePlugin.TIMEOUT_DEFAULT_MS): Respuesta {
+    override fun llamar(herramienta: String, args: JSONObject, timeoutMs: Long): Respuesta {
         val inicio = System.nanoTime()
         val json = plugin.llamarHerramienta(herramienta, args.toString(), timeoutMs)
         val latenciaMs = (System.nanoTime() - inicio) / 1_000_000.0
@@ -50,7 +64,7 @@ class GodotBridgeClient(private val plugin: UnboundBridgePlugin) {
     }
 
     /** Ping del spike (Fase 0 punto 4): eco con versiones del motor. */
-    fun ping(eco: String = "spike"): Respuesta {
+    override fun ping(eco: String): Respuesta {
         val args = JSONObject().put("eco", eco)
         return llamar("ping", args)
     }

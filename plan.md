@@ -507,29 +507,39 @@ Se actualiza en cada sesión de desarrollo. Contiene:
 
 Es el seguro contra límites de cuota.
 
-18. Pantallas de la app
+18. Pantallas de la app (VertilRealms Studio)
 
-Barra inferior con cuatro pestañas (Crear, Proyectos, Tienda, Ajustes) y pantalla de juego a pantalla completa. Modo simple por defecto y modo técnico activable en Ajustes.
+Barra de navegación adaptativa (`NavigationBar` en retrato, `NavigationRail` en apaisado/tablet) con cuatro destinos principales (`Inicio`, `Estudio`, `Puente`, `Ajustes`) y modo inmersivo de prueba a pantalla completa. El espacio `Estudio` se diseña como un auténtico estudio de creación de videojuegos con el viewport vivo de Godot como elemento central, no como un chat con una ventana 3D adjunta.
 
 18.1 Primer uso
 
 Bienvenida, país (para licencia de generadores 3D), proveedor de IA con botón "Probar conexión" que verifica soporte de tool-calling, cuentas opcionales (Sketchfab, Hugging Face, Freesound). Termina con tutorial breve y botón "Crear mi primer juego".
 
-18.2 Crear
+18.2 Estudio de Creación (Viewport Central + Panel Desplegable de 3 Estados)
 
-· Ficha del juego (§11).
-· Prompt por texto o voz, con plantillas sugeridas.
-· Tarjeta del plan: escenas, entidades, reglas, assets editables. Botones "Aprobar y construir", "Cambiar algo", "Cancelar".
-· Construcción en curso: progreso por fases con logo animado del cubo que se abre (no tres puntos), registro en frases simples, carrusel de capturas, botones Pausar y Cancelar, "Jugar ahora" al terminar.
-· Chat abierto para cambios sobre el juego existente.
+El `GodotFragment` real permanece vivo y centrado ocupando el espacio principal de trabajo. Sobre él flota un panel desplegable (inferior en orientación vertical; lateral/inferior compacto adaptable en horizontal) que admite **tres estados** intercambiables mediante **gestos de arrastre** y **controles visuales intuitivos**:
+
+1. **Compacto:** ocupa un espacio mínimo (barra de prompt rápido + estado del motor + controles de estado), permitiendo observar e interactuar con el viewport vivo mientras se conversa o se dan instrucciones al agente.
+2. **Expandido:** despliega el área completa de herramientas con **4 sub-pestañas**:
+   · `Prompt`: entrada de intención/prompt del agente, blueprints rápidos y ejecución directa de herramientas del puente.
+   · `Registro de herramientas`: bitácora cronológica en vivo con herramienta invocada, estado `ok/err`, latencia en ms y evidencia devuelta por Godot.
+   · `Escena`: jerarquía viva (`scene_tree_walk`) con selección de nodo para inspección inmediata.
+   · `Inspector`: lectura y edición en vivo de propiedades reales (`node_get_property` / `node_set_property`, transformada 3D y visibilidad).
+3. **Oculto:** repliega el panel casi por completo dejando solo un tirador discreto de recuperación, para que el viewport de Godot ocupe prácticamente toda la pantalla sin bloquear el juego.
+
+Criterios de aceptación de la interfaz del Estudio:
+· **Preservación de estado:** el viewport de Godot conserva intactos su escena, física, cámara y estado al expandir, contraer, ocultar o entrar/salir del modo inmersivo.
+· **Ejecución real:** todo cambio ordenado desde `Prompt`, `Escena` o `Inspector` se ejecuta en el motor Godot real vía `GodotBridgeClient`, nunca en una vista simulada.
+· **No bloqueo táctil:** las regiones transparentes sobre el viewport no consumen eventos táctiles; el usuario puede tocar/jugar directamente en Godot en cualquiera de los 3 estados.
+· **Adaptación móvil vertical y horizontal:** la disposición se adapta fluidamente a teléfonos Android en retrato y apaisado mediante `BoxWithConstraints` e insets seguros (`enableEdgeToEdge`).
 
 18.3 Proyectos
 
 Tarjetas con miniatura, nombre, fecha y tamaño. Acciones: Jugar, Seguir editando, Duplicar, Renombrar, Historial de versiones, Exportar ZIP, Borrar con confirmación.
 
-18.4 Pantalla de juego
+18.4 Modo Inmersivo de Prueba
 
-Godot integrado a pantalla completa con controles táctiles de la plantilla. Menú de pausa con Continuar, Volver a Unbound Studio, "Reportar un problema al agente" (captura + frase que crea petición de corrección en el chat). Contador de FPS opcional.
+Botón dedicado en la barra superior del Estudio para entrar y salir del **Modo Inmersivo**: oculta la barra de navegación, el panel de herramientas y los controles de edición distractores (aplicando inmersión limpia con insets de sistema), dejando el juego corriendo en vivo sobre Godot con un único botón discreto para volver al Estudio y soporte nativo de `BackHandler`.
 
 18.5 Tienda de assets
 

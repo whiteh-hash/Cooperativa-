@@ -3,6 +3,7 @@ package com.unboundstudio.app.ui.studio
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.unboundstudio.app.bridge.BridgeGateway
 import com.unboundstudio.app.bridge.GodotBridgeClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -15,71 +16,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class StudioTab(val etiqueta: String) {
-    INICIO("Inicio"),
-    ESTUDIO("Estudio"),
-    HERRAMIENTAS("Puente"),
-    AJUSTES("Ajustes"),
-}
-
-enum class WorkspaceSubTab(val etiqueta: String) {
-    PUENTE("Puente"),
-    ESCENA("Escena"),
-    INSPECTOR("Inspector"),
-}
-
-data class SceneNodeItem(
-    val nombre: String,
-    val clase: String,
-    val ruta: String,
-    val profundidad: Int,
-)
-
-data class NodePropertySnapshot(
-    val ruta: String,
-    val posX: Float = 0f,
-    val posY: Float = 0f,
-    val posZ: Float = 0f,
-    val rotY: Float = 0f,
-    val visible: Boolean = true,
-    val is3D: Boolean = false,
-)
-
-data class ToolLogEntry(
-    val herramienta: String,
-    val ok: Boolean,
-    val resumen: String,
-    val latenciaMs: Double,
-)
-
-data class StudioUiState(
-    val motorConectado: Boolean = false,
-    val estadoMotor: String = "Arrancando motor Godot 4.8…",
-    val versionMotor: String = "4.8-stable",
-    val versionPuente: String = "?",
-    val latenciaMs: Double? = null,
-    val ocupado: Boolean = false,
-    val activeTab: StudioTab = StudioTab.INICIO,
-    val workspaceSubTab: WorkspaceSubTab = WorkspaceSubTab.PUENTE,
-    val fullscreenPreview: Boolean = false,
-    val activeGameScene: String? = null,
-    val sceneNodes: List<SceneNodeItem> = emptyList(),
-    val selectedNode: NodePropertySnapshot? = null,
-    val logs: List<ToolLogEntry> = emptyList(),
-    val customToolName: String = "ping",
-    val customArgsJson: String = "{}",
-    val qualityProfile: String = "medium",
-    val adaptiveFps: Boolean = false,
-    val targetFps: Int = 30,
-    val musicVolume: Float = 0.85f,
-    val sfxVolume: Float = 0.85f,
-    val uiVolume: Float = 1.0f,
-    val musicMuted: Boolean = false,
-    val sfxMuted: Boolean = false,
-)
-
 class StudioViewModel(
-    private val cliente: GodotBridgeClient,
+    private val cliente: BridgeGateway,
     private val puenteListo: () -> Boolean,
 ) : ViewModel() {
 
@@ -93,7 +31,7 @@ class StudioViewModel(
     private fun esperarArranqueYConectar() {
         viewModelScope.launch {
             while (!puenteListo()) {
-                delay(350)
+                delay(200)
             }
             val resp = withContext(Dispatchers.IO) { cliente.ping("estudio") }
             if (resp.ok) {
@@ -122,18 +60,147 @@ class StudioViewModel(
     }
 
     fun selectTab(tab: StudioTab) {
-        _uiState.update { it.copy(activeTab = tab, fullscreenPreview = false) }
+        _uiState.update { it.copy(activeTab = tab, immersiveMode = false) }
         if (tab == StudioTab.ESTUDIO && _uiState.value.motorConectado) {
             refrescarArbolEscena()
         }
     }
 
-    fun selectWorkspaceSubTab(subTab: WorkspaceSubTab) {
-        _uiState.update { it.copy(workspaceSubTab = subTab) }
+    /**
+     * Cambia el estado del panel sin reiniciar ni alterar el viewport vivo de Godot.
+     */
+    fun setPanelState(panelState: StudioPanelState) {
+        _uiState.update { it.copy(panelState = panelState) }
     }
 
-    fun toggleFullscreenPreview(enabled: Boolean) {
-        _uiState.update { it.copy(fullscreenPreview = enabled) }
+    fun stepPanelUp() {
+        val next = when (_uiState.value.panelState) {
+            StudioPanelState.OCULTO -> StudioPanelState.COMPACTO
+            StudioPanelState.COMPACTO -> StudioPanelState.EXPANDIDO
+            StudioPanelState.EXPANDIDO -> StudioPanelState.EXPANDIDO
+        }
+        setPanelState(next)
+    }
+
+    fun stepPanelDown() {
+        val next = when (_uiState.value.panelState) {
+            StudioPanelState.EXPANDIDO -> StudioPanelState.COMPACTO
+            StudioPanelState.COMPACTO -> StudioPanelState.OCULTO
+            StudioPanelState.OCULTO -> StudioPanelState.OCULTO
+        }
+        setPanelState(next)
+    }
+
+    fun selectWorkspaceSubTab(subTab: WorkspaceSubTab) {
+        _uiState.update {
+            it.copy(
+                workspaceSubTab = subTab,
+                panelState = StudioPanelState.EXPANDIDO,
+            )
+        }
+    }
+
+    /**
+     * Activa o desactiva el modo inmersivo conservando la escena activa y el estado del panel.
+     */
+    fun setImmersiveMode(enabled: Boolean) {
+        _uiState.update { it.copy(immersiveMode = enabled) }
+    }
+
+    fun updatePromptInput(prompt: String) {
+        _uiState.update { it.copy(promptInput = prompt) }
+    }
+
+    /**
+     * Traduce la instrucción del estudio a llamadas reales al puente Godot 4.8.
+     * Todo cambio impacta directamente el árbol vivo de GodotFragment (sin simulaciones).
+     */
+    fun enviarPromptEstudio() {
+        val raw = _uiState.value.promptInput.trim()
+        if (raw.isEmpty() || !_uiState.value.motorConectado || _uiState.value.ocupado) return
+
+        val lower = raw.lowercase()
+        when {
+            lower.contains("mundo") || lower.contains("streaming") || lower.contains("bioma") -> {
+                _uiState.update { it.copy(promptInput = "", lastPromptStatus = "Generando mundo streaming en Godot…") }
+                construirMundoStreamingFase3()
+                return
+            }
+            lower.contains("fx") || lower.contains("particula") || lower.contains("luz") || lower.contains("sombra") -> {
+                _uiState.update { it.copy(promptInput = "", lastPromptStatus = "Aplicando escena 3D + FX en Godot…") }
+                construirShowcasePresentacionFase2()
+                return
+            }
+            lower.contains("runner") -> {
+                _uiState.update { it.copy(promptInput = "", lastPromptStatus = "Ejecutando endless runner en Godot…") }
+                ejecutarEscenaGuardada("res://generado/endless_runner.tscn")
+                return
+            }
+            lower == "stop" || lower == "detener" -> {
+                _uiState.update { it.copy(promptInput = "", lastPromptStatus = "Deteniendo escena activa…") }
+                detenerEscenaActiva()
+                return
+            }
+        }
+
+        // Soporte directo de comando "<herramienta> {json}" sobre las 62 herramientas
+        val spaceIdx = raw.indexOf(' ')
+        if (spaceIdx > 0) {
+            val maybeTool = raw.substring(0, spaceIdx).trim()
+            val maybeJson = raw.substring(spaceIdx + 1).trim()
+            if (maybeTool.matches(Regex("[a-z0-9_]+")) && maybeJson.startsWith("{")) {
+                val parsed = runCatching { JSONObject(maybeJson) }.getOrNull()
+                if (parsed != null) {
+                    _uiState.update { it.copy(promptInput = "", lastPromptStatus = "Ejecutando $maybeTool en Godot…") }
+                    ejecutarBloque(maybeTool) { cliente.llamar(maybeTool, parsed) }
+                    return
+                }
+            }
+        }
+
+        // Creación directa de nodo real en /root/VertilSandbox reflejando la petición en el motor vivo
+        viewModelScope.launch {
+            _uiState.update { it.copy(ocupado = true, promptInput = "") }
+            val resultados = withContext(Dispatchers.IO) {
+                val rRoot = cliente.llamar(
+                    "node_create",
+                    JSONObject().put("padre", "/root").put("clase", "Node3D").put("nombre", "VertilSandbox"),
+                )
+                val safeTag = raw.replace(Regex("[^A-Za-z0-9_]"), "_").take(18).ifEmpty { "Elemento" }
+                val nodeName = "Prop_${safeTag}_${System.currentTimeMillis() % 1000}"
+                val rProp = cliente.llamar(
+                    "node_create",
+                    JSONObject()
+                        .put("padre", "/root/VertilSandbox")
+                        .put("clase", "MeshInstance3D")
+                        .put("nombre", nodeName),
+                )
+                val offset = ((_uiState.value.sceneNodes.size % 5) - 2) * 2.2
+                val rPos = cliente.llamar(
+                    "node_set_property",
+                    JSONObject()
+                        .put("ruta", "/root/VertilSandbox/$nodeName")
+                        .put("propiedad", "position")
+                        .put("valor", vec3(offset, 0.8, 0.0)),
+                )
+                listOf(rRoot, rProp, rPos)
+            }
+            val ultimoOk = resultados.drop(1).all { it.ok }
+            val totalMs = resultados.sumOf { it.latenciaMs }
+            _uiState.update {
+                it.copy(
+                    ocupado = false,
+                    lastPromptStatus = if (ultimoOk) "Aplicado en Godot: \"$raw\"" else "Error aplicando cambio en Godot",
+                )
+            }
+            registrarLog(
+                "prompt_estudio",
+                ultimoOk,
+                "Motor real actualizado para \"$raw\" (${"%.1f".format(totalMs)} ms)",
+                totalMs,
+            )
+            refrescarArbolEscena()
+        }
     }
 
     fun updateCustomTool(toolName: String, argsJson: String) {
@@ -292,7 +359,12 @@ class StudioViewModel(
             }
             val todoOk = resultados.all { it.ok }
             val totalMs = resultados.sumOf { it.latenciaMs }
-            _uiState.update { it.copy(ocupado = false) }
+            _uiState.update {
+                it.copy(
+                    ocupado = false,
+                    lastPromptStatus = "Mundo Streaming 3D (${resultados.count { r -> r.ok }}/8 pasos en Godot)",
+                )
+            }
             registrarLog(
                 "Fase 3 World Blueprint",
                 todoOk,
@@ -367,7 +439,12 @@ class StudioViewModel(
                 listOf(rRoot, rEnv, rLight, rBox, rMesh, rParticles, rCam)
             }
             val todoOk = resultados.all { it.ok }
-            _uiState.update { it.copy(ocupado = false) }
+            _uiState.update {
+                it.copy(
+                    ocupado = false,
+                    lastPromptStatus = "Escena 3D + FX (${resultados.count { r -> r.ok }}/7 pasos en Godot)",
+                )
+            }
             registrarLog(
                 "Fase 2 Visual Blueprint",
                 todoOk,
@@ -393,6 +470,7 @@ class StudioViewModel(
                     ocupado = false,
                     activeGameScene = if (resp.ok) escenaPath else null,
                     activeTab = if (resp.ok) StudioTab.ESTUDIO else it.activeTab,
+                    lastPromptStatus = if (resp.ok) "Corriendo $escenaPath" else resp.error,
                 )
             }
             registrarLog(
@@ -410,7 +488,13 @@ class StudioViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(ocupado = true) }
             val resp = withContext(Dispatchers.IO) { cliente.llamar("game_stop") }
-            _uiState.update { it.copy(ocupado = false, activeGameScene = null) }
+            _uiState.update {
+                it.copy(
+                    ocupado = false,
+                    activeGameScene = null,
+                    lastPromptStatus = if (resp.ok) "Escena detenida" else resp.error,
+                )
+            }
             registrarLog("game_stop", resp.ok, if (resp.ok) "Escena detenida" else (resp.error ?: "?"), resp.latenciaMs)
             refrescarArbolEscena()
         }
@@ -453,6 +537,7 @@ class StudioViewModel(
                 it.copy(
                     ocupado = false,
                     selectedNode = snapshot,
+                    panelState = StudioPanelState.EXPANDIDO,
                     workspaceSubTab = WorkspaceSubTab.INSPECTOR,
                 )
             }
@@ -595,7 +680,7 @@ class StudioViewModel(
 }
 
 class StudioViewModelFactory(
-    private val cliente: GodotBridgeClient,
+    private val cliente: BridgeGateway,
     private val puenteListo: () -> Boolean,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")

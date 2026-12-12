@@ -1,5 +1,8 @@
 package com.unboundstudio.app.ui.studio
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -17,7 +20,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CloseFullscreen
@@ -40,52 +42,82 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.unboundstudio.app.bridge.GodotBridgeClient
+import com.unboundstudio.app.bridge.BridgeGateway
 import com.unboundstudio.app.ui.theme.VertilRealmsMark
 import com.unboundstudio.app.ui.theme.VertilRealmsTheme
 
 @Composable
 fun VertilRealmsApp(
-    cliente: GodotBridgeClient,
+    cliente: BridgeGateway,
     puenteListo: () -> Boolean,
 ) {
     val vm: StudioViewModel = viewModel(factory = StudioViewModelFactory(cliente, puenteListo))
     val state by vm.uiState.collectAsStateWithLifecycle()
 
+    val view = LocalView.current
+    DisposableEffect(state.immersiveMode, view) {
+        val activity = view.context.findActivity()
+        val window = activity?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (state.immersiveMode) {
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose {
+            val restoreWindow = view.context.findActivity()?.window
+            if (restoreWindow != null && state.immersiveMode) {
+                WindowCompat.getInsetsController(restoreWindow, view)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
     VertilRealmsTheme {
-        BackHandler(enabled = state.fullscreenPreview || state.activeTab != StudioTab.INICIO) {
-            if (state.fullscreenPreview) {
-                vm.toggleFullscreenPreview(false)
+        BackHandler(enabled = state.immersiveMode || state.activeTab != StudioTab.INICIO) {
+            if (state.immersiveMode) {
+                vm.setImmersiveMode(false)
             } else {
                 vm.selectTab(StudioTab.INICIO)
             }
         }
 
-        if (state.fullscreenPreview) {
-            // Modo Vista Previa Pantalla Completa: deja el motor Godot 100% visible y táctil
+        if (state.immersiveMode) {
+            // Modo Inmersivo: oculta navegación y herramientas de edición para probar Godot sin distracciones.
+            // La superficie completa no consume eventos táctiles; solo el botón discreto de salida recibe clics.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(12.dp),
+                    .padding(12.dp)
+                    .testTag("immersive_mode_overlay"),
             ) {
                 Surface(
-                    onClick = { vm.toggleFullscreenPreview(false) },
+                    onClick = { vm.setImmersiveMode(false) },
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .minimumInteractiveComponentSize()
-                        .testTag("exit_fullscreen_button"),
+                        .testTag("immersive_exit_button"),
                     shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Row(
@@ -95,12 +127,12 @@ fun VertilRealmsApp(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.CloseFullscreen,
-                            contentDescription = "Salir de pantalla completa",
+                            contentDescription = "Salir del modo inmersivo",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "Volver al Estudio",
+                            text = "Salir inmersivo",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -111,7 +143,7 @@ fun VertilRealmsApp(
         }
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val isWide = maxWidth >= 600.dp
+            val isWide = maxWidth >= 600.dp || maxWidth > maxHeight
             val isViewportTransparent = state.activeTab == StudioTab.ESTUDIO
 
             val contentBg = if (isViewportTransparent) {
@@ -159,7 +191,8 @@ fun VertilRealmsApp(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .statusBarsPadding(),
+                            .statusBarsPadding()
+                            .navigationBarsPadding(),
                     ) {
                         StudioTabContent(state = state, vm = vm)
                     }
@@ -225,4 +258,10 @@ private fun TabIcon(tab: StudioTab, selected: Boolean) {
         StudioTab.AJUSTES -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
     }
     Icon(imageVector = icon, contentDescription = tab.etiqueta)
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
