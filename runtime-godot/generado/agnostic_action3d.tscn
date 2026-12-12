@@ -2,5 +2,5 @@
 
 [ext_resource type="Script" path="res://generado/agnostic_action3d.gd" id="1_0hr21"]
 
-[node name="ActionHero" type="Node3D" unique_id=389197859]
+[node name="ActionHero" type="Node3D" unique_id=1025090822]
 script = ExtResource("1_0hr21")

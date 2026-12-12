@@ -167,11 +167,27 @@ Ninguno es obligatorio para arrancar un juego; corresponden a `res://addons/unbo
 
 Permanecen como módulos opcionales activados solo cuando el diseño los pide, cumpliendo R1–R3:
 
-**Fase 2 — presentación y feedback (opt-in):**
-`shader_create`, `shader_set_param`, `material_create_pbr`, `material_set_param`,
-`material_assign_mesh`, `environment_setup`, `light_setup_shadows`, `animation_add_clip`,
-`animation_play_control`, `particles_emit_setup`, `audio_play_2d3d`, `audio_attach_sfx`,
-`mesh_lod_generate`, `mesh_import_validate`.
+**Fase 2 — presentación y feedback (opt-in — IMPLEMENTADA y verificada, 14 herramientas):**
+Implementadas en `godot_bridge_fase2_visual.gd`, `godot_bridge_fase2_media.gd` y los módulos opcionales `visual_fx.gd`, `animation_fx.gd`, `spatial_audio_fx.gd` y `mesh_pipeline_fx.gd`.
+
+| # | Herramienta | Qué hace | Verify |
+|---|---|---|---|
+| 41 | `shader_create` | crea y valida `Shader` (`.gdshader`) y opcionalmente `ShaderMaterial` (`.tres`) | `shader_type` válido; archivo y `.tres` re-cargan sin error |
+| 42 | `shader_set_param` | modifica uniforme en `ShaderMaterial` (por `.tres` o nodo vivo) | lectura de `get_shader_parameter()` coincide |
+| 43 | `material_create_pbr` | crea `StandardMaterial3D` PBR (albedo, metallic, roughness, emisión, cull, alpha) | `.tres` guardado re-carga como `StandardMaterial3D` |
+| 44 | `material_set_param` | ajusta propiedad de `StandardMaterial3D` y guarda si aplica | lectura posterior `get(propiedad)` coincide |
+| 45 | `material_assign_mesh` | asigna material `.tres` o inline PBR a `GeometryInstance3D` / superficie | `material_override` o `surface_override_material` coincide |
+| 46 | `environment_setup` | crea/actualiza `WorldEnvironment` (`ProceduralSkyMaterial`/color, fog, glow, tonemap) | nodo activo en el árbol con `Environment` asignado |
+| 47 | `light_setup_shadows` | configura `DirectionalLight3D`, `OmniLight3D` o `SpotLight3D` con sombras | luz activa en árbol con energía y `shadow_enabled` confirmados |
+| 48 | `animation_add_clip` | crea clip procedural (`AnimationPlayer` + `AnimationLibrary` + tracks/keyframes) | `player.has_animation(clip)` verdadero |
+| 49 | `animation_play_control` | controla reproducción (`play`, `pause`, `stop`, `seek`, `speed`) | estado de reproducción, clip y posición devueltos |
+| 50 | `particles_emit_setup` | configura emisor `3d_cpu`, `3d_gpu` o `2d_cpu` | nodo de partículas en árbol con `amount` y `emitting` |
+| 51 | `audio_play_2d3d` | crea/actualiza `AudioStreamPlayer2D`/`AudioStreamPlayer3D` en bus real | bus existente en `AudioServer` y reproductor en árbol |
+| 52 | `audio_attach_sfx` | adjunta reproductor SFX a cualquier señal de nodo (con `unbind` automático) | conexión confirmada en `get_signal_connection_list()` |
+| 53 | `mesh_lod_generate` | configura `visibility_range_*`, fade y `lod_bias` en `GeometryInstance3D` | rangos aplicados + estadísticas de malla inspeccionadas |
+| 54 | `mesh_import_validate` | valida vértices, triángulos y normales contra presupuesto móvil (sin mutar estado) | conteo <= `budget_triangles` y normales presentes si se exigen |
+
+**Estado de Fase 2 (§4):** las **14 herramientas Opt-In** están implementadas y verificadas en headless (`test_fase2_presentation.tscn`: 28/28, incluyendo escena showcase 3D `res://generado/fase2_showcase.tscn` validada con `test_run_design_checks` y `run_headless_test`).
 
 **Fase 3 — mundos extensos / streaming (opt-in):**
 `chunk_stream_configure`, `biome_define`, `procedural_seed_set`, `multimesh_populate`,
@@ -208,14 +224,14 @@ Prohibida para los scripts del juego generado; auditada recursivamente (§7.3):
 Modo técnico (§18.6): el usuario puede ampliar la lista blanca; la lista negra de
 procesos y red nunca se amplía por defecto.
 
-## 6. Mapa de la Fase 1 en cifras
+## 6. Mapa de implementaciones en cifras
 
 | Concepto | Cifra |
 |---|---|
-| Capa 0 (genéricos de reflexión) | 24 |
-| Capa 1 (compuestos mínimos) | 16 |
-| **Total Fase 1** | **40** |
-| Compuestos Fase 2 | ~14–15 |
+| Capa 0 (genéricos de reflexión) | 24 (+ `ping`) |
+| Capa 1 (compuestos mínimos + Opt-In Fase 1) | 16 |
+| **Compuestos Fase 2 (presentación y feedback Opt-In)** | **14 (implementados)** |
+| **Total implementado actual** | **54 (+ `ping`)** |
 | Compuestos Fase 3 | ~8 |
 | Compuestos Fases 4–5 | ~16–18 |
 | **Total previsto v1** | **~100–130** |

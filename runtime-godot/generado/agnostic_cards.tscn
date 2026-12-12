@@ -2,5 +2,5 @@
 
 [ext_resource type="Script" path="res://generado/agnostic_cards.gd" id="1_do5w5"]
 
-[node name="CardsMatch" type="Node" unique_id=174369020]
+[node name="CardsMatch" type="Node" unique_id=2018704576]
 script = ExtResource("1_do5w5")

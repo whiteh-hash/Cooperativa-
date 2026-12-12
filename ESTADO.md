@@ -2,7 +2,19 @@
 
 Última actualización: 2026-12-11
 Versión de la especificación: **v0.3.2** (arquitectura de Núcleo Agnóstico Profesional en 3 capas; `PUENTE.md` v1.3; `CORE_CONTRACTS.md` v1.0)
-Fase actual: **Fase 0 validada en teléfono real** · **Fase 1 COMPLETADA** (Núcleo Agnóstico de 3 Capas: 6 Servicios Base + 5 Bloques Opt-In + 16 compuestos Capa 1 + validación multi-género verificados en Godot 4.8.stable); listos para Fase 2 / Orquestador Tool-Calling BYOK en Kotlin.
+Fase actual: **Fase 0 validada en teléfono real** · **Fase 1 COMPLETADA** · **Fase 2 COMPLETADA** (14 herramientas Opt-In de presentación, iluminación, animación, partículas, audio espacial 2D/3D y mallas/LOD verificadas en Godot 4.8.stable); listos para Fase 3 o Orquestador Tool-Calling BYOK en Kotlin.
+
+## Qué se hizo en Fase 2 — Presentación y Feedback Opt-In (2026-12-11)
+- **4 módulos Opt-In en `runtime-godot/addons/unbound/modules/`** (sin dependencias desde `core/` y libres de APIs prohibidas):
+  - `visual_fx.gd` (`UnboundVisualFx`): creación y validación de `.gdshader`, materiales PBR (`StandardMaterial3D`), `WorldEnvironment` (`ProceduralSkyMaterial`/fog/glow/ACES), luces con sombras (`DirectionalLight3D`/`OmniLight3D`/`SpotLight3D`) y emisores de partículas (`CPUParticles3D`/`GPUParticles3D`/`CPUParticles2D`).
+  - `animation_fx.gd` (`UnboundAnimationFx`): creación procedural de clips y pistas clave en `AnimationPlayer` + control de reproducción (`play`, `pause`, `stop`, `seek`, `speed`).
+  - `spatial_audio_fx.gd` (`UnboundSpatialAudioFx`): audio posicional 2D/3D (`AudioStreamPlayer2D`/`AudioStreamPlayer3D`) con archivo o tono sintético y acople automático de SFX a señales arbitrarias con `Callable.unbind()`.
+  - `mesh_pipeline_fx.gd` (`UnboundMeshPipelineFx`): configuración de rangos LOD/visibilidad (`visibility_range_*`, `lod_bias`) e inspección de vértices/triángulos/normales contra presupuesto móvil (`budget_triangles`).
+- **14 herramientas del puente con `verify` integrado (`godot_bridge_fase2_visual.gd` + `godot_bridge_fase2_media.gd`):**
+  `shader_create`, `shader_set_param`, `material_create_pbr`, `material_set_param`, `material_assign_mesh`, `environment_setup`, `light_setup_shadows`, `animation_add_clip`, `animation_play_control`, `particles_emit_setup`, `audio_play_2d3d`, `audio_attach_sfx`, `mesh_lod_generate`, `mesh_import_validate`.
+- **Verificación headless en Godot `4.8.stable.official.6b1d9928d`:**
+  - `test_fase2_presentation.tscn`: **28 pruebas, 0 fallos** (cubre las 14 herramientas, rechazos por shader/bus/presupuesto inválido, preservación de `hash_estado` en lectura y showcase 3D completo `res://generado/fase2_showcase.tscn` ejecutado con `test_run_design_checks` + `run_headless_test`).
+  - CI actualizada en `.github/workflows/bridge-tests.yml` para correr `test_fase2_presentation.tscn`.
 
 ## Qué se hizo en Fase 1 — Núcleo Agnóstico de 3 Capas (2026-12-11)
 - **Especificación y contratos (`plan.md` v0.3.2, `PUENTE.md` v1.3, `CORE_CONTRACTS.md` v1.0):**
@@ -177,9 +189,9 @@ instalar la r2**.
   - `list_allowed_apis`: lista negra completa devuelta
   - `game_errors`: `total 0`
 
-## Qué sigue (Fase 2 / Orquestador Kotlin BYOK)
-1. **Orquestador Tool-Calling BYOK en Kotlin (Fase 4 temprana / corazón de la app):** adaptador agnóstico de proveedores LLM (`OpenAI-compatible`, `Anthropic`, `Gemini`) con API Key del usuario en Android ejecutando llamadas reales sobre `GodotBridgeClient` (`Capa 0 + Capa 1`).
-2. **Fase 2 — Compuestos Opt-In de presentación y feedback (`PUENTE.md` §4):** materiales PBR, shaders, luces/sombras, animación, partículas y audio espacial + endless runner completo.
+## Qué sigue (Fase 3 / Orquestador Kotlin BYOK)
+1. **Orquestador Tool-Calling BYOK en Kotlin (Fase 4 / corazón de la app):** adaptador agnóstico de proveedores LLM (`OpenAI-compatible`, `Anthropic`, `Gemini`) con API Key del usuario en Android ejecutando llamadas reales sobre `GodotBridgeClient` (54 herramientas: Capa 0 + Capa 1 + Fase 2 Opt-In).
+2. **Fase 3 — Mundos extensos / streaming Opt-In (`PUENTE.md` §4):** `chunk_stream_configure`, `biome_define`, `procedural_seed_set`, `multimesh_populate`, `occluder_generate`, `impostor_assign`, `pool_configure`, `entity_density_define`.
 3. **Validaciones hardware opcionales restantes de Fase 0:** supervivencia a rotación, FPS/RAM base, KTX2 en `GLTFDocument`, Terrain3D/LimboAI/meshoptimizer en CI y ciclo cero-PC con `assets.yml`.
 
 ## Decisiones
@@ -203,7 +215,7 @@ Pendientes:
 ## Estado de fases
 - [x] Fase 0 — Validación técnica: puente Kotlin ↔ Godot 4.8 validado en hardware real (`15.76 ms` media) y CI headless verde.
 - [x] Fase 1 — Núcleo general + puente mínimo: **COMPLETADA** (Capa 0 24+ping `69/69`, Servicios Base 6/6 + aislamiento `77/77`, Bloques Opt-In 5/5 `20/20`, validación agnóstica 5 géneros `15/15`, endless runner `19/19`).
-- [ ] Fase 2 — Compuestos de dominio (endless runner real)
+- [x] Fase 2 — Presentación y feedback Opt-In: **COMPLETADA** (14 herramientas Opt-In: shaders, PBR, WorldEnvironment, luces/sombras, animación, partículas, audio espacial/SFX y mallas/LOD; `test_fase2_presentation.tscn` **28/28** + showcase 3D)
 - [ ] Fase 3 — Plantilla de mundo abierto
 - [ ] Fase 4 — Agente Kotlin completo
 - [ ] Fase 5 — App Compose completa

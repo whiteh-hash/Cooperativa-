@@ -19,13 +19,21 @@ const CAPA1_TOOLS := [
 
 
 static func handles(herramienta: String) -> bool:
-    return CAPA1_TOOLS.has(herramienta) or GodotBridgeModules.handles(herramienta)
+    return CAPA1_TOOLS.has(herramienta) \
+        or GodotBridgeModules.handles(herramienta) \
+        or GodotBridgeFase2Visual.handles(herramienta) \
+        or GodotBridgeFase2Media.handles(herramienta)
 
 
 ## Retorna: { "handled": bool, "ok": bool, "error": Variant, "evidencia": Variant, "mutated": bool, "settings_mutated": bool }
 static func dispatch(bridge: Node, herramienta: String, args: Dictionary) -> Dictionary:
     if not handles(herramienta):
         return { "handled": false }
+
+    if GodotBridgeFase2Visual.handles(herramienta):
+        return GodotBridgeFase2Visual.dispatch(bridge, herramienta, args)
+    if GodotBridgeFase2Media.handles(herramienta):
+        return GodotBridgeFase2Media.dispatch(bridge, herramienta, args)
 
     var core: Node = bridge.get_tree().root.get_node_or_null(NodePath("UnboundCore"))
     if core == null:
